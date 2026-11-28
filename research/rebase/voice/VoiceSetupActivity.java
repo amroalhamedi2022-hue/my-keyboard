@@ -26,10 +26,10 @@ public final class VoiceSetupActivity extends Activity {
         status=new TextView(this);status.setTextSize(16);status.setPadding(0,dp(12),0,dp(12));root.addView(status);
         button(root,"Allow microphone access",this::askMicrophone);
         toggle(root,"Enable offline voice","voice_enabled",true);
-        toggle(root,"Continuous segmented dictation","voice_continuous",false);
+        toggle(root,"Live segmented dictation preview","voice_continuous",true);
         toggle(root,"Stop single utterance after silence","voice_endpoint",true);
         toggle(root,"Review text before insertion","voice_review",false);
-        choice(root,"Voice language",new String[]{"Auto / mixed","Arabic","English"},"voice_language",0,0);
+        choice(root,"Voice language",new String[]{"Automatic language detection (experimental mixed speech)","Arabic","English"},"voice_language",0,0);
         LinearLayout advanced = new LinearLayout(this);
         advanced.setOrientation(LinearLayout.VERTICAL);
         advanced.setVisibility(android.view.View.GONE);
@@ -41,7 +41,7 @@ public final class VoiceSetupActivity extends Activity {
         toggle(advanced,"Use Base model","voice_base",false);
         choice(advanced,"CPU threads",new String[]{"1","2","3","4"},"voice_threads",4,1);
         TextView silence=new TextView(this);advanced.addView(silence);SeekBar duration=new SeekBar(this);duration.setMax(26);
-        int current=Math.max(400,Math.min(3000,prefs.getInt("voice_silence_ms",1200)));duration.setProgress((current-400)/100);silence.setText("Silence: "+current+" ms");advanced.addView(duration);
+        int current=Math.max(400,Math.min(3000,prefs.getInt("voice_silence_ms",700)));duration.setProgress((current-400)/100);silence.setText("Silence: "+current+" ms");advanced.addView(duration);
         duration.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){
             public void onProgressChanged(SeekBar bar,int progress,boolean user){int value=400+100*progress;silence.setText("Silence: "+value+" ms");if(user)prefs.edit().putInt("voice_silence_ms",value).apply();}
             public void onStartTrackingTouch(SeekBar bar){}
