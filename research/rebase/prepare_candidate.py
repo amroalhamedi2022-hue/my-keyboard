@@ -91,6 +91,65 @@ public final class ZeroImeService extends helium314.keyboard.latin.LatinIME {}
     (wrapper.parent/"tools").mkdir(exist_ok=True)
     shutil.copy2(zero/"app/src/main/java/com/zerokeyboard/ime/tools/ClipboardHistory.java",
                  wrapper.parent/"tools/ClipboardHistory.java")
+    # Gboard-style word selection on backspace drag; ordinary tap/repeat remains upstream.
+    delete_listener = app / "src/main/java/helium314/keyboard/keyboard/KeyboardActionListenerImpl.kt"
+    replace(delete_listener, """    private fun actualSteps(steps: Int): Int {
+        var actualSteps = 0
+        // corrected steps to avoid splitting chars belonging to the same codepoint
+        if (steps > 0) {
+            val text = connection.getSelectedText(0) ?: return steps
+            loopOverCodePoints(text) { cp, charCount ->
+                actualSteps += charCount
+                actualSteps >= steps
+            }
+        } else {
+            val text = connection.getTextBeforeCursor(-steps * 4, 0) ?: return steps
+            loopOverCodePointsBackwards(text) { cp, charCount ->
+                actualSteps -= charCount
+                actualSteps <= steps
+            }
+        }
+        return actualSteps
+    }""",
+            """    private fun actualSteps(steps: Int): Int {
+        if (steps == 0) return 0
+        // Read text on the selected side only. Never guess offsets when the
+        // host editor does not expose surrounding text.
+        val source = if (steps > 0) connection.getSelectedText(0)
+            else connection.getTextBeforeCursor(4096, 0)
+        val text = source?.toString() ?: return 0
+        if (text.isEmpty()) return 0
+        val iterator = java.text.BreakIterator.getWordInstance(java.util.Locale.ROOT)
+        iterator.setText(text)
+        val forward = steps > 0
+        var pos = if (forward) 0 else text.length
+        val origin = pos
+        fun isWord(a: Int, b: Int): Boolean =
+            text.substring(a, b).codePoints().anyMatch { Character.isLetterOrDigit(it) }
+        repeat(kotlin.math.abs(steps.coerceIn(-32, 32))) {
+            // Move one complete word per gesture step, including intervening
+            // separators. Returning the finger shrinks the selection again.
+            while (true) {
+                val next = if (forward) iterator.following(pos) else iterator.preceding(pos)
+                if (next == java.text.BreakIterator.DONE) break
+                val word = isWord(minOf(pos, next), maxOf(pos, next))
+                pos = next
+                if (word) break
+            }
+            if (forward) {
+                while (pos < text.length) {
+                    val next = iterator.following(pos)
+                    if (next == java.text.BreakIterator.DONE || isWord(pos, next)) break
+                    pos = next
+                }
+            }
+        }
+        // A bounded context may start in the middle of a very long word.
+        if (!forward && pos == 0 && text.length == 4096 && connection.expectedSelectionStart > 4096)
+            return 0
+        return pos - origin
+    }""")
+    replace(delete_listener, "        if (start > end) return", "        if (start < 0 || start > end || actualSteps == 0) return")
     clipboard = java / "ClipboardHistoryManager.kt"
     replace(clipboard, "import android.text.InputType\n", "")
     replace(clipboard, "import android.text.TextUtils\n", "")
