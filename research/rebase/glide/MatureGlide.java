@@ -3,6 +3,12 @@ package com.zerokeyboard.ime.glide;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.graphics.Canvas;
+import android.graphics.ColorFilter;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.PixelFormat;
+import android.graphics.drawable.Drawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.MotionEvent;
@@ -31,9 +37,43 @@ public final class MatureGlide implements AutoCloseable {
  private float unit;
  private volatile long generation;
  private boolean consuming,closed;
+ private MainKeyboardView trailView;
+ private Trail trail;
+ private static final class Trail extends Drawable {
+  private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
+  private final Path path=new Path();
+  Trail(float density){
+   paint.setColor(0xD94285F4);paint.setStyle(Paint.Style.STROKE);
+   paint.setStrokeWidth(4f*density);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);
+  }
+  void update(List<GeometricRanker.Point> points,float unit,int left,int top){
+   path.reset();
+   boolean first=true;
+   for(GeometricRanker.Point p:points){
+    float x=(float)(p.x*unit)+left,y=(float)(p.y*unit)+top;
+    if(first){path.moveTo(x,y);first=false;}else path.lineTo(x,y);
+   }
+   invalidateSelf();
+  }
+  @Override public void draw(Canvas canvas){canvas.drawPath(path,paint);}
+  @Override public void setAlpha(int alpha){paint.setAlpha(alpha);invalidateSelf();}
+  @Override public void setColorFilter(ColorFilter filter){paint.setColorFilter(filter);invalidateSelf();}
+  @Override public int getOpacity(){return PixelFormat.TRANSLUCENT;}
+ }
+ private void clearTrail(){
+  if(trailView!=null&&trail!=null)trailView.getOverlay().remove(trail);
+  trailView=null;trail=null;
+ }
+ private void showTrail(MainKeyboardView view){
+  if(trail==null){
+   trail=new Trail(view.getResources().getDisplayMetrics().density);
+   trailView=view;trail.setBounds(0,0,view.getWidth(),view.getHeight());view.getOverlay().add(trail);
+  }
+  trail.update(trace,unit,view.getPaddingLeft(),view.getPaddingTop());
+ }
  public MatureGlide(Context context,Host host){this.host=host;dictionaries=new DictionaryResourceStore(context);}
  public void invalidate(){generation++;worker.getQueue().clear();}
- private void reset(){gate.reset();trace.clear();keyboard=null;}
+ private void reset(){clearTrail();gate.reset();trace.clear();keyboard=null;}
  public void cancel(){invalidate();reset();consuming=false;}
  public void close(){closed=true;cancel();worker.shutdownNow();}
  private int keyAt(MainKeyboardView view,float x,float y){
@@ -42,7 +82,12 @@ public final class MatureGlide implements AutoCloseable {
   return 0;
  }
  private void sample(MainKeyboardView view,float x,float y){
-  if(trace.size()<512)trace.add(new GeometricRanker.Point((x-view.getPaddingLeft())/unit,(y-view.getPaddingTop())/unit));
+  GeometricRanker.Point p=new GeometricRanker.Point((x-view.getPaddingLeft())/unit,(y-view.getPaddingTop())/unit);
+  if(trace.size()>=512){
+   for(int i=1;i<trace.size()/2;i++)trace.set(i,trace.get(i*2));
+   trace.subList(trace.size()/2,trace.size()).clear();
+  }
+  trace.add(p);
  }
  public boolean onTouch(MainKeyboardView view,MotionEvent event,boolean popup){
   int action=event.getActionMasked();
@@ -64,15 +109,24 @@ public final class MatureGlide implements AutoCloseable {
    return claimed;
   }
   if(action==MotionEvent.ACTION_MOVE){
+   // Admit every historical point in batched motion events.
+   for(int i=0;i<event.getHistorySize();i++){
+    float x=event.getHistoricalX(i),y=event.getHistoricalY(i);
+    if(!consuming&&gate.move(keyAt(view,x,y),x,y,event.getHistoricalEventTime(i),unit)){
+     consuming=true;view.cancelAllOngoingEvents();
+    }
+    sample(view,x,y);
+   }
    if(!consuming&&gate.move(keyAt(view,event.getX(),event.getY()),event.getX(),event.getY(),event.getEventTime(),unit)){
     consuming=true;view.cancelAllOngoingEvents();
    }
-   for(int i=0;i<event.getHistorySize();i++)sample(view,event.getHistoricalX(i),event.getHistoricalY(i));
-   sample(view,event.getX(),event.getY());return consuming;
+   sample(view,event.getX(),event.getY());
+   if(consuming)showTrail(view);
+   return consuming;
   }
   if(action==MotionEvent.ACTION_UP){
    boolean claimed=consuming;
-   if(claimed&&keyboard!=null&&Character.isLetter(keyAt(view,event.getX(),event.getY()))&&trace.size()<512){
+   if(claimed&&keyboard!=null&&Character.isLetter(keyAt(view,event.getX(),event.getY()))){
     sample(view,event.getX(),event.getY());submit();
    }
    reset();consuming=false;return claimed;
