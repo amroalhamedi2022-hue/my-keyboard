@@ -165,6 +165,91 @@ public final class ZeroImeService extends helium314.keyboard.latin.LatinIME {}
                 sListener.onMoveDeletePointer(steps);""")
     replace(pointer, "if (mInHorizontalSwipe && currentKey.getCode() == KeyCode.DELETE)",
             "if (mInHorizontalSwipe && currentKey != null && currentKey.getCode() == KeyCode.DELETE)")
+    # User-initiated SAF import from the existing personal dictionary screen.
+    shutil.copy2(zero / "research/rebase/dictionary/GboardImport.java", wrapper.parent / "tools/GboardImport.java")
+    personal = app / "src/main/java/helium314/keyboard/settings/screens/PersonalDictionaryScreen.kt"
+    replace(personal, "import android.content.ContentResolver\n",
+            """import android.content.ContentResolver
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.rememberCoroutineScope
+import com.zerokeyboard.ime.tools.GboardImport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+""")
+    replace(personal, "    val words = getAll(locale, ctx)", """    val words = getAll(locale, ctx)
+    val scope = rememberCoroutineScope()
+    val arabic = ctx.resources.configuration.locales[0].language == "ar"
+    fun tr(en: String, ar: String) = if (arabic) ar else en
+    var pendingImport by remember { mutableStateOf<List<GboardImport.Entry>?>(null) }
+    var importBusy by remember { mutableStateOf(false) }
+    var importMessage by remember { mutableStateOf<String?>(null) }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null && !importBusy) {
+            importBusy = true
+            scope.launch {
+                try {
+                    pendingImport = withContext(Dispatchers.IO) {
+                        ctx.contentResolver.openInputStream(uri)?.use { GboardImport.read(it) }
+                            ?: throw java.io.IOException("File unavailable")
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                catch (e: Exception) {
+                    importMessage = tr("Unsupported or damaged dictionary.", "ملف القاموس غير مدعوم أو تالف.")
+                } finally { importBusy = false }
+            }
+        }
+    }
+    pendingImport?.let { entries ->
+        AlertDialog(
+            onDismissRequest = { pendingImport = null },
+            title = { Text(tr("Import Gboard dictionary", "استيراد قاموس Gboard")) },
+            text = { Text(tr("${entries.size} eligible entries. Existing words will not be overwritten.", "${entries.size} كلمة مؤهلة. لن يتم استبدال الكلمات الموجودة.")) },
+            dismissButton = { TextButton(onClick = { pendingImport = null }) { Text(tr("Cancel", "إلغاء")) } },
+            confirmButton = {
+                TextButton(onClick = {
+                    pendingImport = null
+                    importBusy = true
+                    scope.launch {
+                        try {
+                            val counts = withContext(Dispatchers.IO) {
+                                var added = 0
+                                var skipped = 0
+                                var failed = 0
+                                for (entry in entries) {
+                                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                    val targetLocale = entry.languageTag.takeIf { it.isNotEmpty() }?.let { Locale.forLanguageTag(it) }
+                                    try {
+                                        if (doesWordExist(entry.word, targetLocale, ctx)) skipped++
+                                        else {
+                                            UserDictionary.Words.addWord(ctx, entry.word, 250, entry.shortcut, targetLocale)
+                                            if (doesWordExist(entry.word, targetLocale, ctx)) added++ else failed++
+                                        }
+                                    } catch (e: Exception) { failed++ }
+                                }
+                                Triple(added, skipped, failed)
+                            }
+                            importMessage = tr("Added ${counts.first}; existing ${counts.second}; failed ${counts.third}.", "تمت إضافة ${counts.first}؛ موجودة سابقًا ${counts.second}؛ تعذرت ${counts.third}.")
+                        } finally { importBusy = false }
+                    }
+                }) { Text(tr("Import", "استيراد")) }
+            }
+        )
+    }
+    importMessage?.let { message ->
+        AlertDialog(onDismissRequest = { importMessage = null },
+            text = { Text(message) },
+            confirmButton = { TextButton(onClick = { importMessage = null }) { Text(tr("OK", "حسنًا")) } })
+    }""")
+    replace(personal, "import kotlinx.coroutines.launch\n", "import kotlinx.coroutines.launch\nimport kotlinx.coroutines.ensureActive\n")
+    replace(personal, "                Text(stringResource(R.string.edit_personal_dictionary))",
+            """                Text(stringResource(R.string.edit_personal_dictionary))
+                TextButton(enabled = !importBusy, onClick = {
+                    importLauncher.launch(arrayOf("application/zip", "application/octet-stream", "text/plain", "text/tab-separated-values"))
+                }) { Text(tr("Import Gboard dictionary", "استيراد قاموس Gboard")) }""")
     clipboard = java / "ClipboardHistoryManager.kt"
     replace(clipboard, "import android.text.InputType\n", "")
     replace(clipboard, "import android.text.TextUtils\n", "")
