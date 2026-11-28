@@ -92,8 +92,8 @@ public final class ZeroImeService extends helium314.keyboard.latin.LatinIME {
         target=getCurrentInputConnection(); if(target==null)return;
         if(!showPanel()){cancelVoice();return;}
         long id=++generation;
-        VoiceOptions options=new VoiceOptions(p.getInt("voice_language",0),p.getInt("voice_threads",4),p.getBoolean("voice_endpoint",true),p.getInt("voice_silence_ms",1200));
-        voice.start(storage(),models,model,options,p.getBoolean("voice_continuous",false),new VoiceSession.Listener(){
+        VoiceOptions options=new VoiceOptions(p.getInt("voice_language",0),p.getInt("voice_threads",4),p.getBoolean("voice_endpoint",true),p.getInt("voice_silence_ms",700));
+        voice.start(storage(),models,model,options,p.getBoolean("voice_continuous",true),new VoiceSession.Listener(){
             public void state(String state){
                 if(id!=generation||panel==null)return;
                 if(!allowed()){cancelVoice();return;}
@@ -107,7 +107,12 @@ public final class ZeroImeService extends helium314.keyboard.latin.LatinIME {
                 stop.setText(processing?"Cancel":"Stop");
                 if(state.startsWith("Voice unavailable")||state.startsWith("No speech")){Toast.makeText(ZeroImeService.this,state,Toast.LENGTH_SHORT).show();cancelVoice();}
             }
-            public void partial(String text){if(id==generation&&panel!=null&&allowed())preview.setText(text);}
+            public void partial(String text){
+                if(id==generation&&panel!=null&&allowed()&&target==getCurrentInputConnection()){
+                    pending=text;
+                    preview.setText(text);
+                }
+            }
             public void level(int percent){if(id==generation&&meter!=null)meter.setProgress(percent);}
             public void result(String text){
                 if(id!=generation||panel==null||!allowed()||target!=getCurrentInputConnection()){cancelVoice();return;}
@@ -157,7 +162,17 @@ public final class ZeroImeService extends helium314.keyboard.latin.LatinIME {
     }
     private void commitPending(){
         String text=pending;boolean valid=allowed()&&target!=null&&target==getCurrentInputConnection()&&!text.isEmpty();cancelVoice();
-        if(valid)super.onTextInput(text);
+        if(valid){
+            InputConnection connection=getCurrentInputConnection();
+            CharSequence before=null;
+            try{if(connection!=null)before=connection.getTextBeforeCursor(2,0);}catch(RuntimeException ignored){}
+            // Whisper trims leading whitespace. Separate adjacent words, but not after
+            // whitespace or before punctuation; preserve the editor's selection.
+            if(before!=null&&before.length()>0&&!text.isEmpty()
+                    && Character.isLetterOrDigit(Character.codePointBefore(before,before.length()))
+                    && Character.isLetterOrDigit(text.codePointAt(0)))text=" "+text;
+            super.onTextInput(text);
+        }
     }
     private void cancelVoice(){
         generation++;pending="";target=null;processing=false;
