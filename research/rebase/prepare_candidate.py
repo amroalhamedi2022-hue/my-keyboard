@@ -311,6 +311,69 @@ import helium314.keyboard.settings.preferences.Preference
     replace(state, "    private fun setClipboardKeyboard() {",
             """    private fun setClipboardKeyboard() {
         if (!mSwitchActions.canShowClipboardHistory()) return""")
+    # Generate original short key clicks; never copy OEM assets.
+    import math
+    import random
+    import struct
+    import wave
+    sound_dir = app / "src/main/res/raw"
+    sound_dir.mkdir(parents=True, exist_ok=True)
+    for name, freq, duration, seed in (
+        ("zero_key_click", 1650, 0.026, 101),
+        ("zero_space_click", 930, 0.034, 102),
+        ("zero_delete_click", 1220, 0.030, 103),
+        ("zero_enter_click", 780, 0.036, 104),
+    ):
+        rng = random.Random(seed)
+        frames = bytearray()
+        count = int(24000 * duration)
+        for i in range(count):
+            t = i / 24000
+            envelope = min(1.0, i / 12) * math.exp(-t * 175) * min(1.0, (count-i)/24)
+            tone = 0.5 * math.sin(2*math.pi*freq*t) + 0.15 * math.sin(2*math.pi*freq*1.7*t)
+            noise = 0.35 * (rng.random()*2-1)
+            frames += struct.pack("<h", int(16000 * envelope * (tone+noise)))
+        with wave.open(str(sound_dir / (name+".wav")), "wb") as wav:
+            wav.setnchannels(1); wav.setsampwidth(2); wav.setframerate(24000); wav.writeframes(frames)
+    feedback = java / "AudioAndHapticFeedbackManager.java"
+    replace(feedback, "    private AudioManager mAudioManager;",
+            """    private AudioManager mAudioManager;
+    private android.media.SoundPool zeroSounds;
+    private final java.util.Set<Integer> zeroReady = java.util.concurrent.ConcurrentHashMap.newKeySet();
+    private int zeroKey, zeroSpace, zeroDelete, zeroEnter;""")
+    replace(feedback, "        mVibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);",
+            """        mVibrator = (Vibrator) context.getSystemService(Context.VIBRATOR_SERVICE);
+        if (zeroSounds == null) {
+            try {
+                zeroSounds = new android.media.SoundPool.Builder().setMaxStreams(4)
+                    .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build()).build();
+                zeroSounds.setOnLoadCompleteListener((pool, sample, status) -> {
+                    if (status == 0) zeroReady.add(sample);
+                });
+                zeroKey = zeroSounds.load(context, R.raw.zero_key_click, 1);
+                zeroSpace = zeroSounds.load(context, R.raw.zero_space_click, 1);
+                zeroDelete = zeroSounds.load(context, R.raw.zero_delete_click, 1);
+                zeroEnter = zeroSounds.load(context, R.raw.zero_enter_click, 1);
+            } catch (RuntimeException ignored) {
+                if (zeroSounds != null) zeroSounds.release();
+                zeroSounds = null; zeroReady.clear();
+            }
+        }""")
+    replace(feedback, "        mAudioManager.playSoundEffect(sound, mSettingsValues.mKeypressSoundVolume);",
+            """        final int sample = switch (code) {
+            case KeyCode.DELETE -> zeroDelete;
+            case Constants.CODE_ENTER -> zeroEnter;
+            case Constants.CODE_SPACE -> zeroSpace;
+            default -> zeroKey;
+        };
+        final float requested = mSettingsValues.mKeypressSoundVolume;
+        final float volume = requested < 0 ? 0.19f : Math.min(1f, requested);
+        if (zeroSounds != null && zeroReady.contains(sample)) {
+            if (zeroSounds.play(sample, volume, volume, 1, 0, 1f) != 0) return;
+        }
+        mAudioManager.playSoundEffect(sound, requested);""")
     defaults = java / "settings/Defaults.kt"
     for key,value in {
         "PREF_AUTO_CORRECTION":"false","PREF_SUGGEST_CLIPBOARD_CONTENT":"false",
