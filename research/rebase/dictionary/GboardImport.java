@@ -53,7 +53,7 @@ public final class GboardImport {
             boolean v2=header.trim().endsWith(":2");
             int rows=0;
             for(String line;(line=reader.readLine())!=null;) {
-                if(line.isBlank()||line.startsWith("#"))continue;
+                if(line.trim().isEmpty()||line.startsWith("#"))continue;
                 if(++rows>MAX_ROWS)throw new IOException("Too many dictionary rows");
                 String[] fields=line.split("\t",-1);
                 if(fields.length!=(v2?4:3))throw new IOException("Unsupported dictionary row");
