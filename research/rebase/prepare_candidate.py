@@ -150,6 +150,21 @@ public final class ZeroImeService extends helium314.keyboard.latin.LatinIME {}
         return pos - origin
     }""")
     replace(delete_listener, "        if (start > end) return", "        if (start < 0 || start > end || actualSteps == 0) return")
+    # Ordinary single-finger drags follow the current key.
+    pointer = app / "src/main/java/helium314/keyboard/keyboard/PointerTracker.java"
+    replace(pointer, "mIsAllowedDraggingFinger = sParams.mKeySelectionByDraggingFinger",
+            "mIsAllowedDraggingFinger = sParams.mKeySelectionByDraggingFinger || getActivePointerTrackerCount() <= 1")
+    replace(pointer, """            // Delete slider
+            int steps = (x - mStartX) / sPointerStep;""",
+            """            // Word delete slider: one word per half-key of movement.
+            final int wordStep = Math.max(sPointerStep, mKeyboard.mMostCommonKeyWidth / 2);
+            int steps = (x - mStartX) / wordStep;""")
+    replace(pointer, """                mStartX += steps * sPointerStep;
+                sListener.onMoveDeletePointer(steps);""",
+            """                mStartX += steps * wordStep;
+                sListener.onMoveDeletePointer(steps);""")
+    replace(pointer, "if (mInHorizontalSwipe && currentKey.getCode() == KeyCode.DELETE)",
+            "if (mInHorizontalSwipe && currentKey != null && currentKey.getCode() == KeyCode.DELETE)")
     clipboard = java / "ClipboardHistoryManager.kt"
     replace(clipboard, "import android.text.InputType\n", "")
     replace(clipboard, "import android.text.TextUtils\n", "")
@@ -167,12 +182,30 @@ public final class ZeroImeService extends helium314.keyboard.latin.LatinIME {}
         if (!allowsClipboardHistory()) return
         val clipData = clipboardManager.primaryClip ?: return
         if (ClipboardManagerCompat.getClipSensitivity(clipData.description) == true) return""")
-    replace(clipboard, """            val content = clipItem.coerceToText(latinIME)
+    replace(clipboard, """        if (clipData.itemCount == 0 || clipData.description?.hasMimeType("text/*") == false) return
+        clipData.getItemAt(0)?.let { clipItem ->
+            val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
+            val content = clipItem.coerceToText(latinIME)
             if (TextUtils.isEmpty(content)) return
-            clipboardDao?.addClip(timeStamp, false, content.toString())""",
-            """            val content = clipItem.text?.toString() ?: return
-            if (!ClipboardHistory.acceptable(content, false)) return
-            clipboardDao?.addClip(timeStamp, false, content)""")
+            clipboardDao?.addClip(timeStamp, false, content.toString())
+        }""",
+            """        if (clipData.itemCount == 0 || clipData.description?.hasMimeType("text/*") == false) return
+        val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
+        val retention = latinIME.mSettings.current.mClipboardHistoryRetentionTime
+        val age = (System.currentTimeMillis() - timeStamp).coerceAtLeast(0L)
+        if (retention <= 120 && age > retention * 60 * 1000L) return
+        for (index in 0 until minOf(clipData.itemCount, 16)) {
+            val content = clipData.getItemAt(index).text?.toString() ?: continue
+            if (!ClipboardHistory.acceptable(content, false)) continue
+            clipboardDao?.addClip(timeStamp, false, content)
+        }""")
+    # Reconcile clipboard when history opens, without reviving expired entries.
+    replace(clipboard, "    fun prepareClipboardHistory() = clipboardDao?.clearOldClips(true)",
+            """    fun prepareClipboardHistory() {
+        if (!allowsClipboardHistory()) return
+        if (latinIME.mSettings.current.mClipboardHistoryEnabled) fetchPrimaryClip()
+        clipboardDao?.clearOldClips(true)
+    }""")
     replace(clipboard, """    private fun isClipSensitive(inputType: Int): Boolean {
         ClipboardManagerCompat.getClipSensitivity(clipboardManager.primaryClip?.description)?.let { return it }
         return InputTypeUtils.isPasswordInputType(inputType)
