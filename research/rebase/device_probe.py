@@ -90,6 +90,17 @@ def language(ar):
         tap(-227)
     wait(lambda:key(expected))
 
+def fresh_editor(seed="qw"):
+    # Use a disposable task. Tapping an existing EditText to focus it can also
+    # relocate its cursor, which makes suffix assertions ambiguous.
+    adb("shell", "am", "start", "-W", "--activity-new-task", "--activity-clear-task", "-n", FIXTURE)
+    focus("zero_probe_normal")
+    language(False)
+    for character in seed:
+        tap(ord(character))
+    check_text("zero_probe_normal", seed)
+
+
 def snapshot(out,name):
     (out/(name+".png")).write_bytes(adb("exec-out","screencap","-p"))
 
@@ -158,7 +169,7 @@ def adaptive_settings_smoke(out, checks):
         adb("shell", "wm", "size", "reset")
 
 def enable_glide():
-    adb("shell", "am", "start", "-W", "-n", SETTINGS)
+    adb("shell", "am", "start", "-W", "--activity-new-task", "--activity-clear-task", "-n", SETTINGS)
     touch_node(wait(lambda: named("Zero Voice & Glide")))
     switch = wait(lambda: named("Enable experimental glide typing"))
     if switch.get("checked") != "true":
@@ -235,7 +246,7 @@ def transcription_smoke(out, checks, wav_path, port):
         text = "" if node is None else node.get("text", "").casefold()
         return text if expected in " ".join(re.findall(r"[a-z]+", text)) else None
 
-    inserted = wait(transcript, seconds=120)
+    inserted = wait(transcript, seconds=180)
     observed = time.monotonic()
     (out / "english-dictation.json").write_text(json.dumps({
         "editor_text": inserted,
@@ -315,24 +326,28 @@ def main():
             check_text("zero_probe_numeric", "1")
             snapshot(a.out, "numeric-keyboard")
             result["checks"].append("numeric editor accepts a real numeric keyboard touch")
-            focus("zero_probe_normal")
-            language(False)
+            fresh_editor()
             try:
                 moving_key_smoke(a.out, result["checks"])
             except Exception as error:
                 result["moving_key_error"] = str(error)
                 snapshot(a.out, "moving-key-failure")
+            fresh_editor()
             try:
                 word_delete_smoke(a.out, result["checks"])
             except Exception as error:
                 result["word_delete_error"] = str(error)
                 snapshot(a.out, "word-drag-failure")
             if a.english_wav:
-                enable_glide()
-                adb("shell","am","start","-W","-n",FIXTURE)
-                focus("zero_probe_normal")
-                glide_smoke(a.out, result["checks"], a.emulator_grpc_port)
-            gesture_errors = [result[name] for name in ("moving_key_error", "word_delete_error") if name in result]
+                try:
+                    enable_glide()
+                    fresh_editor("qw ")
+                    glide_smoke(a.out, result["checks"], a.emulator_grpc_port)
+                except Exception as error:
+                    result["glide_error"] = str(error)
+                    snapshot(a.out, "glide-failure")
+            gesture_errors = [result[name] for name in
+                              ("moving_key_error", "word_delete_error", "glide_error") if name in result]
             if gesture_errors:
                 raise AssertionError(gesture_errors)
         if voice_error is not None:
@@ -348,6 +363,11 @@ def main():
         except Exception:pass
         try:(a.out/"window.xml").write_bytes(adb("shell","cat","/data/local/tmp/zero-mature.xml"))
         except Exception:pass
+        try:
+            (a.out/"voice-state-log.txt").write_bytes(
+                adb("logcat", "-d", "-v", "threadtime", "-s", "ZeroEvalVoice:I"))
+        except (OSError, subprocess.SubprocessError):
+            pass
         try:(a.out/"keyboard-geometry.json").write_text(json.dumps(geometry()), encoding="utf-8")
         except (OSError, ValueError, subprocess.SubprocessError):pass
         (a.out/"report.json").write_text(json.dumps(result,ensure_ascii=False,indent=2))

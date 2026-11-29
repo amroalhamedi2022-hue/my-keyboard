@@ -9,6 +9,15 @@ replace(service,"super.onStartInputView(info,restarting);","super.onStartInputVi
 replace(service,"        cancelVoice(); super.onEvent(event);","        cancelVoice(); super.onEvent(event); queueGeometry();")
 replace(service, '''control(controls,"Discard",this::cancelVoice);''',
         '''control(controls,"Discard",this::cancelVoice).setTag("zero-eval-discard");''')
+replace(service, "                processing=state.startsWith(\"Processing\");",
+        """                android.util.Log.i("ZeroEvalVoice", "state " + state.split(" ", 2)[0]);
+                processing=state.startsWith("Processing");""")
+replace(service, "                    pending=text;",
+        """                    android.util.Log.i("ZeroEvalVoice", "partial");
+                    pending=text;""")
+replace(service, "                pending=text; preview.setText(text); pause.setEnabled(false);",
+        """                android.util.Log.i("ZeroEvalVoice", "final");
+                pending=text; preview.setText(text); pause.setEnabled(false);""")
 replace(service, '''                meter.setVisibility(recording ? View.VISIBLE : View.INVISIBLE);''',
         '''                meter.setVisibility(recording ? View.VISIBLE : View.INVISIBLE);
                 evaluationRecording = recording;

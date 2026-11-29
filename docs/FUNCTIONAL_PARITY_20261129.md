@@ -50,3 +50,25 @@ tree. Host tests passed 17 segmentation and queue cases, 100 interrupted
 sessions, 17 glide-admission checks, 11 ASR tool checks and 3 runtime-probe
 helper checks. Keep the engineering workflow separate from the signed release
 gate.
+
+## Android 13 engineering run 46236917111
+
+The build at `4daafc1` passed package and permission validation and nine
+runtime checks. These covered English and Arabic taps, single backspace,
+bilingual language switching, phone and two-pane settings, microphone denial
+and grant, discard, password-field hiding and local English dictation. The
+continuous sample was captured from the emulated microphone and inserted in
+the original mixed-script editor. The observed interval was 135.710 s from
+replay start and 122.473 s from the Stop request. These end-to-end emulator
+numbers include inference and editor polling.
+
+The overall run failed its new gesture checks. Refocusing a populated editor
+moved the caret into the sentence. The screenshots showed insertion at that
+caret, so the suffix-based moving-key and word-delete assertions could not
+verify the gestures. Reopening Settings restored the Appearance screen and
+prevented the glide check from enabling the option. The retry starts each
+gesture in a fresh synthetic editor, opens the settings root explicitly and
+records timestamped voice state transitions without logging user text or
+audio. Continue to require Pad 5 and human accuracy evidence.
+
+[Android 13 run and evidence](https://github.com/amroalhamedi2022-hue/my-keyboard/actions/runs/46236917111)
