@@ -17,6 +17,7 @@ import android.view.MotionEvent;
 import android.view.inputmethod.InputConnection;
 import helium314.keyboard.keyboard.MainKeyboardView;
 import helium314.keyboard.keyboard.Keyboard;
+import helium314.keyboard.keyboard.KeyboardId;
 import helium314.keyboard.keyboard.Key;
 import java.util.*;
 import java.util.concurrent.*;
@@ -38,6 +39,7 @@ public final class MatureGlide implements AutoCloseable {
  private final List<GeometricRanker.Point> trace=new ArrayList<>();
  private Keyboard keyboard;
  private float unit;
+ private int initialElement;
  private volatile long generation;
  private boolean consuming,closed,showCurrentTrail;
  private MainKeyboardView trailView;
@@ -126,6 +128,7 @@ public final class MatureGlide implements AutoCloseable {
    String language=current.mId.getLocale().getLanguage();if(!language.equals("ar")&&!language.equals("en"))return false;
    if(!host.settings().getBoolean(language.equals("ar")?"glide_ar":"glide_en",true))return false;
    showCurrentTrail=host.settings().getBoolean("mature_glide_trail",true);
+   initialElement=current.mId.mElementId;
    keyboard=current;unit=Math.max(1,current.mOccupiedWidth/10f);
    gate.begin(keyAt(view,event.getX(),event.getY()),event.getX(),event.getY(),event.getEventTime());
    if(gate.tracking())sample(view,event.getX(),event.getY());else reset();
@@ -189,6 +192,7 @@ public final class MatureGlide implements AutoCloseable {
   if(keyboard==null||closed)return;
   InputConnection target=host.target();if(target==null)return;
   long token=++generation;boolean arabic=keyboard.mId.getLocale().getLanguage().equals("ar");
+  int element=initialElement;
   Map<Integer,GeometricRanker.Point> centers=new HashMap<>();
   for(Key key:keyboard.getSortedKeys()){
    int code=key.getCode();if(code>0&&Character.isLetter(code))centers.put(Character.toLowerCase(code),new GeometricRanker.Point((key.getX()+key.getWidth()/2f)/unit,(key.getY()+key.getHeight()/2f)/unit));
@@ -205,7 +209,15 @@ public final class MatureGlide implements AutoCloseable {
     List<String> words=FrequencyLexicon.merge(SeedLexicon.words(arabic),personal,dictionaries.words(arabic,imported));
     List<GeometricRanker.Candidate> candidates=ranker.rank(points,centers,words,3,()->token!=generation);
     if(candidates.isEmpty()||candidates.get(0).score>2.0)return;
-    String result=candidates.get(0).word+(space?" ":"");
+    String word=candidates.get(0).word;
+    if(!arabic){
+     if(element==KeyboardId.ELEMENT_ALPHABET_SHIFT_LOCKED
+             ||element==KeyboardId.ELEMENT_ALPHABET_SHIFT_LOCK_SHIFTED)word=word.toUpperCase(Locale.ROOT);
+     else if(element==KeyboardId.ELEMENT_ALPHABET_AUTOMATIC_SHIFTED
+             ||element==KeyboardId.ELEMENT_ALPHABET_MANUAL_SHIFTED)
+      word=Character.toUpperCase(word.charAt(0))+word.substring(1);
+    }
+    String result=word+(space?" ":"");
     main.post(()->{if(!closed&&token==generation&&host.allowed()&&target==host.target())host.commit(target,result);});
    }catch(RuntimeException ignored){}
   });

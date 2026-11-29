@@ -64,13 +64,21 @@ public final class VoiceSession {
   try{
    if(job.cancel||job.stop){done(job,null,"Ready");return;}
    if(context.checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)throw new SecurityException("microphone permission revoked");
-   File file=store.verified(model);if(job.cancel||job.stop){done(job,null,"Ready");return;}
-   if(!NativeWhisper.available())throw new IllegalStateException("library missing");
+   File file=continuous?store.file(model):store.verified(model);if(job.cancel||job.stop){done(job,null,"Ready");return;}
+   if(!continuous&&!NativeWhisper.available())throw new IllegalStateException("library missing");
    int min=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);if(min<=0)throw new IllegalStateException("audio format unavailable");
    if(continuous){
     segments=new AudioSegments(options.silenceMillis);
     String path=file.getAbsolutePath();
-    pipeline=new SegmentedDecoder(()->NativeWhisper.prepare(path,job.id),
+    // Model extraction and verification can overlap microphone startup.
+    // Decoder admission still fails closed if any verification fails.
+    pipeline=new SegmentedDecoder(()->{
+     if(job.cancel)return;
+     store.verified(model);
+     if(job.cancel)return;
+     if(!NativeWhisper.available())throw new IllegalStateException("library missing");
+     if(!job.cancel)NativeWhisper.prepare(path,job.id);
+    },
             c->NativeWhisper.transcribe(path,c.pcm,c.pcm.length,job.id,options),text->partial(job,text));
    }
    else {samples=new float[MAX];}

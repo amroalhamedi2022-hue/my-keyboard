@@ -77,7 +77,6 @@ public final class ZeroImeService extends helium314.keyboard.latin.LatinIME {
         if(panel!=null){cancelVoice();return;}
         SharedPreferences p=prefs();
         if(!p.getBoolean("voice_enabled",true)){notice(R.string.zero_voice_disabled);return;}
-        if(!NativeWhisper.available()){notice(R.string.zero_voice_engine_unavailable);return;}
         ModelStore models=new ModelStore(storage());
         ModelCatalog model=p.getBoolean("voice_base",false)?ModelCatalog.BASE:ModelCatalog.TINY;
         if(!models.available(model)){

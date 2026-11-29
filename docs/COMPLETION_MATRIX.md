@@ -1,9 +1,36 @@
 # Zero Keyboard completion matrix
 
-Baseline on 2026-11-28. The mature line uses HeliBoard v3.6 at
+Historical baseline on 2026-11-28. The mature line uses HeliBoard v3.6 at
 `f8ec91a982835911cc224fa99434c3396d4cd562`. Version 0.2.3, code 105,
 is an engineering candidate. Status describes the current evidence for each
 feature. Previous emulator results apply to their exact source and payload.
+
+## Current evidence, 2026-11-29
+
+The owner-signed 0.2.4 functional preview (106) supersedes the 105 baseline
+below. The APK signature and package identity were verified independently;
+SHA-256 `07b775c9edc4f21f497fc98142313f98d47a989dd2dec82bff5f5808094743a2`.
+The isolated Android 13 [release launch and upgrade run](https://github.com/amroalhamedi2022-hue/my-keyboard/actions/runs/46235208892)
+used the corresponding Release payloads and a temporary CI certificate.
+The following changes are subsequent development work. See
+[owner acceptance cases](FUNCTIONAL_PARITY_20261129.md) for test details.
+
+| Workstream | State | Current evidence or remaining gate |
+|---|---|---|
+| A Core typing | Tested with limitations | Prior emulator bilingual typing passed. The current candidate exercises real touch movement and word deletion. Fast typing, keyboard lifecycle, and rich editors still require coverage. |
+| B Offline dictation | Tested with limitations | Host JNI English and preparation/cancellation tests passed. The newer source overlaps model verification and native library loading with explicit capture and wipes queued samples on preparation failure (22 host assertions). True editor streaming and human bilingual accuracy remain open. |
+| C Language intelligence | Tested with limitations | The v1/v2 dictionary parser passed 10 host checks, including Arabic entries, ZIP and bounds. Android import, suggestions, learning and dialect ranking still need direct validation. |
+| D Glide and gestures | Tested with limitations | 17 host admission and 22 word-boundary checks passed. Trail and use of personal dictionary are now separately configurable. The next source also preserves English shift/caps when swiping. Human AR/EN trajectories and Pad 5 timing remain open. |
+| E Visual design | In development | Preserve the 15 private references and existing adaptive styling. Owner requested function first. Compare captures in identical editors before judging visual parity. |
+| F Settings | Tested with limitations | Earlier Android 13 phone and tablet navigation was observed. New glide controls share the IME preferences. Confirm settings from launcher and toolbar, translations and sound controls on device. |
+| G Clipboard and editing | Implemented but untested | New source prevents recapture of older Android clips after clearing saved history and avoids displaying failed DB inserts. Verify retention, sensitive flags, pinning, copy/cut and explicit image paste on device. |
+| H Emoji and symbols | Tested with limitations | Host catalog/privacy checks passed on the shared foundational helpers. Mature UI search and Arabic/English symbols still need interaction tests. |
+| I Performance | Tested with limitations | Mixed ASR experiments quantified a speed/accuracy trade-off. Frame pacing, first partial, microphone-to-insert time, battery and memory on Pad 5 remain open. |
+| J Privacy and security | Tested with limitations | Manifest preflight and fail-closed voice/cancellation tests passed. Verify private editors, clipboard and dependency audit on exact release payload. |
+| K Tablet and phone | Tested with limitations | Emulator two-pane settings evidence exists. Matched Arabic/English portrait and landscape measurements on the Pad 5 and a phone remain open. |
+| L Testing and signing | Tested with limitations | Owner signature for 106 is verified. Updated engineering probes run separately. A signed successor requires fresh install and upgrade gates on its exact payload. |
+
+## Historical 105 matrix
 
 | Workstream | Feature | State | Evidence or remaining gate |
 |---|---|---|---|

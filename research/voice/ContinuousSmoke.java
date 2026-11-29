@@ -21,6 +21,30 @@ public class ContinuousSmoke {
    AudioSegments.Chunk failed=speech(s);try(SegmentedDecoder decoder=new SegmentedDecoder(chunk->{throw new java.io.IOException("synthetic");},value->{})){
     check(decoder.offer(failed));decoder.finish();try{decoder.await(5,TimeUnit.SECONDS);throw new AssertionError();}catch(ExecutionException expected){check(expected.getCause() instanceof java.io.IOException);}check(zero(failed));
    }
+   var preparing = new CountDownLatch(1);
+   var failPreparation = new CountDownLatch(1);
+   AudioSegments.Chunk waiting = speech(s);
+   try (SegmentedDecoder decoder = new SegmentedDecoder(
+           () -> {
+               preparing.countDown();
+               if (!failPreparation.await(3, TimeUnit.SECONDS)) throw new AssertionError("preparation barrier");
+               throw new java.io.IOException("synthetic integrity failure");
+           },
+           chunk -> { throw new AssertionError("decoded before verification"); },
+           text -> { throw new AssertionError("published before verification"); })) {
+       check(preparing.await(3, TimeUnit.SECONDS));
+       check(decoder.offer(waiting));
+       decoder.finish();
+       failPreparation.countDown();
+       try {
+           decoder.await(5, TimeUnit.SECONDS);
+           throw new AssertionError("expected verification failure");
+       } catch (ExecutionException expected) {
+           check(expected.getCause() instanceof java.io.IOException);
+       }
+       check(zero(waiting));
+       check(decoder.completedText().isEmpty());
+   }
   }
   System.out.println("PASS: "+checks+" segmentation/queue checks");
  }

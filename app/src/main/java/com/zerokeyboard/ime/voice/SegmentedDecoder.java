@@ -3,6 +3,7 @@ import java.util.concurrent.*;
 import java.util.function.Consumer;
 /** One decoder thread, two pending chunks, explicit backpressure. Ownership transfers only on offer success. */
 public final class SegmentedDecoder implements AutoCloseable {
+ public interface Preparation{void run()throws Exception;}
  public interface Decoder{String decode(AudioSegments.Chunk chunk)throws Exception;}
  private final ArrayBlockingQueue<AudioSegments.Chunk> queue=new ArrayBlockingQueue<>(2);
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -10,7 +11,7 @@ public final class SegmentedDecoder implements AutoCloseable {
  private volatile boolean finished,cancelled,workerEnded;
  private volatile String completedText="";
  public SegmentedDecoder(Decoder decode,Consumer<String> partial){this(()->{},decode,partial);}
- public SegmentedDecoder(Runnable prepare,Decoder decode,Consumer<String> partial){result=worker.submit(()->{
+ public SegmentedDecoder(Preparation prepare,Decoder decode,Consumer<String> partial){result=worker.submit(()->{
   StringBuilder text=new StringBuilder();
   try{if(!cancelled)prepare.run();while(!cancelled&&(!finished||!queue.isEmpty())){
     AudioSegments.Chunk chunk=queue.poll(50,TimeUnit.MILLISECONDS);if(chunk==null)continue;

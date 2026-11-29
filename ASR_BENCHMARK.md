@@ -117,3 +117,26 @@ The typography-normalized score is reported separately. It folds common Alef
 variants and digit forms, case-folds case-sensitive text, removes Arabic
 diacritics and tatweel, and treats punctuation as whitespace. It preserves dialect
 choices and script. Use `python3 research/asr/score.py --arabic-normalized FILE`.
+
+### Code-switch mode and context follow-up
+
+Reused the same 12 synthetic Egyptian Arabic–English WAVs and references, pinned
+Whisper CLI, and four CPU threads. These are strict word errors. The timings
+include host process and model startup and are separate from microphone latency.
+
+| Configuration | Strict WER | Strict CER | Cold p50 |
+|---|---:|---:|---:|
+| Tiny Q5_1 auto, full context | 79.1% (121/153) | 47.4% | 1.30 s |
+| Tiny Q5_1 forced Arabic, full context | 79.1% (121/153) | 48.7% | 0.82 s |
+| Tiny Q5_1 auto, reduced context | 83.0% (127/153) | 47.2% | 0.94 s |
+| Base Q5_1 auto, full context | 74.5% (114/153) | 46.5% | 2.50 s |
+| Base Q5_1 forced Arabic, full context | 74.5% (114/153) | 45.9% | 1.52 s |
+
+Run `research/asr/run_whisper.py` with the same manifest, verified Tiny or
+Base hash, and `--language auto` or `--language ar`. The reduced-context
+experiment appended `-ac min(1500, max(400, ceil(samples/320) + 200))` to each
+CLI invocation. Full context retained more words, and forcing Arabic did not
+improve strict mixed WER. Base had lower WER at higher median cold latency, and
+the lexical errors remain too frequent for a default model switch. No decoding
+parameter or model default changed. Record real bilingual Levantine speech and
+Pad 5 latency before evaluating any default again.

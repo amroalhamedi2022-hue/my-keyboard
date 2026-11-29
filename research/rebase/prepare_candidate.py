@@ -255,7 +255,7 @@ import kotlinx.coroutines.withContext
     replace(clipboard, "import android.text.TextUtils\n", "")
     replace(clipboard, "import helium314.keyboard.latin.common.isValidNumber\n", "")
     replace(clipboard, "import helium314.keyboard.latin.utils.InputTypeUtils\n",
-            "import com.zerokeyboard.ime.EditorPolicy\nimport com.zerokeyboard.ime.tools.ClipboardHistory\n")
+            "import com.zerokeyboard.ime.EditorPolicy\nimport com.zerokeyboard.ime.tools.ClipboardHistory\nimport helium314.keyboard.latin.utils.prefs\n")
     replace(clipboard,
             "    private fun fetchPrimaryClip() {\n        val clipData = clipboardManager.primaryClip ?: return",
             """    fun allowsClipboardHistory() = allowsClipboardPreview(latinIME.currentInputEditorInfo)
@@ -276,9 +276,11 @@ import kotlinx.coroutines.withContext
         }""",
             """        if (clipData.itemCount == 0 || clipData.description?.hasMimeType("text/*") == false) return
         val timeStamp = ClipboardManagerCompat.getClipTimestamp(clipData)
+        // Reopening history must not restore the primary clip that existed when
+        // the user explicitly cleared Zero's saved clips.
+        val lastClear = latinIME.prefs().getLong(ClipboardHistory.LAST_CLEAR_TIME, 0)
         val retention = latinIME.mSettings.current.mClipboardHistoryRetentionTime
-        val age = (System.currentTimeMillis() - timeStamp).coerceAtLeast(0L)
-        if (retention <= 120 && age > retention * 60 * 1000L) return
+        if (!ClipboardHistory.canCaptureAt(timeStamp, lastClear, System.currentTimeMillis(), retention)) return
         for (index in 0 until minOf(clipData.itemCount, 16)) {
             val content = clipData.getItemAt(index).text?.toString() ?: continue
             if (!ClipboardHistory.acceptable(content, false)) continue
@@ -323,6 +325,11 @@ import kotlinx.coroutines.withContext
     replace(clipboard, "        clipboardDao?.togglePinned(id)",
             "        if (allowsClipboardHistory()) clipboardDao?.togglePinned(id)")
     clipboard_dao = java / "database/ClipboardDao.kt"
+    replace(clipboard_dao, "cache[existingIndex].timeStamp == timestamp",
+            "cache[existingIndex].timeStamp >= timestamp")
+    replace(clipboard_dao, "        val rowId = db.writableDatabase.insert(TABLE, null, cv)",
+            """        val rowId = db.writableDatabase.insert(TABLE, null, cv)
+        if (rowId == -1L) return""")
     replace(clipboard_dao, "    fun isPinned(index: Int) = cache[index].isPinned",
             "    fun isPinned(index: Int) = cache.getOrNull(index)?.isPinned")
     replace(clipboard_dao, "    fun getAt(index: Int) = cache[index]",
@@ -347,6 +354,7 @@ import kotlinx.coroutines.withContext
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import com.zerokeyboard.ime.tools.ClipboardHistory
 import helium314.keyboard.settings.dialogs.ConfirmationDialog
 import helium314.keyboard.settings.preferences.Preference
 """)
@@ -361,7 +369,13 @@ import helium314.keyboard.settings.preferences.Preference
         Preference(name = setting.title, onClick = { confirm.value = true })
         if (confirm.value) ConfirmationDialog(
             onDismissRequest = { confirm.value = false },
-            onConfirmed = { ClipboardDao.getInstance(context)?.clear() },
+            onConfirmed = {
+                ClipboardDao.getInstance(context)?.let {
+                    it.clear()
+                    context.prefs().edit()
+                        .putLong(ClipboardHistory.LAST_CLEAR_TIME, System.currentTimeMillis()).apply()
+                }
+            },
             title = { Text(setting.title) },
             content = { Text(stringResource(R.string.zero_delete_saved_clips_message)) },
             confirmButtonText = stringResource(R.string.delete)

@@ -3,6 +3,7 @@ import java.util.*;
 import java.util.regex.Pattern;
 /** Session-only, explicitly saved plain text. No automatic clipboard listener. */
 public final class ClipboardHistory {
+ public static final String LAST_CLEAR_TIME = "zero_clipboard_last_clear_time";
  public static final int MAX_TEXT=2048, MAX_ITEMS=12;
  private static final Pattern CREDENTIAL=Pattern.compile("(?iu)(?:password|passcode|otp|pin|verification code|api[_ -]?key|access[_ -]?token|كلمة المرور|رمز التحقق|الرقم السري)\\s*[:=]|-----BEGIN [A-Z ]*PRIVATE KEY-----|\\beyJ[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}\\.[A-Za-z0-9_-]{5,}");
  public static final class Entry {
@@ -10,6 +11,9 @@ public final class ClipboardHistory {
   Entry(long id,String text,long time,boolean pinned){this.id=id;this.text=text;this.savedAt=time;this.pinned=pinned;}
  }
  private final ArrayList<Entry> entries=new ArrayList<>();private long nextId;
+ public static boolean canCaptureAt(long timestamp,long lastClearTime,long now,long retentionMinutes){
+  return timestamp>lastClearTime&&(retentionMinutes>120||Math.max(0,now-timestamp)<=retentionMinutes*60_000L);
+ }
  public static boolean acceptable(String text,boolean sensitive){
   if(sensitive||text==null||text.isEmpty()||text.length()>MAX_TEXT||text.trim().isEmpty()||CREDENTIAL.matcher(text).find())return false;
   // Conservative rejection of numeric-only tokens, OTP-like and card-like digit runs.

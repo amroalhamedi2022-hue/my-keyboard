@@ -176,8 +176,12 @@ def glide_smoke(out, checks, port):
         locations = [wait(lambda: key(ord(letter))) for letter in word]
         previous = field("zero_probe_normal").get("text")
         swipe_path([(item["x"], item["y"]) for item in locations], port)
-        wait(lambda: (lambda node: node is not None and node.get("text") != previous
-                      and node.get("text", "").casefold().rstrip().endswith(word))(field("zero_probe_normal")))
+        def glide_word_inserted():
+            node = field("zero_probe_normal")
+            text = "" if node is None else node.get("text", "")
+            return text.startswith(previous) and text[len(previous):].casefold().strip() == word
+
+        wait(glide_word_inserted)
         snapshot(out, "glide-arabic" if arabic else "glide-english")
         checks.append(f"emulator sent one continuous gesture and observed the word {word!r} in the editor")
 
@@ -303,6 +307,14 @@ def main():
         wait(lambda: key(MICROPHONE) is None)
         result["checks"].append("voice toolbar action hidden in password field")
         if a.functional_gestures:
+            focus("zero_probe_private")
+            wait(lambda: key(MICROPHONE) is None)
+            result["checks"].append("voice hidden in a non-password editor that prohibits personal learning")
+            focus("zero_probe_numeric")
+            tap(ord("1"))
+            check_text("zero_probe_numeric", "1")
+            snapshot(a.out, "numeric-keyboard")
+            result["checks"].append("numeric editor accepts a real numeric keyboard touch")
             focus("zero_probe_normal")
             language(False)
             try:
