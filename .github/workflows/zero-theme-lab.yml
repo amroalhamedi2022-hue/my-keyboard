@@ -22,7 +22,7 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Assemble standalone APK
-        run: ./gradlew -p theme-lab :app:assembleDebug --no-daemon
+        run: ./gradlew -p theme-lab :engine:testDebugUnitTest :app:assembleDebug --no-daemon
       - name: Report size and SHA256
         run: |
           APK=theme-lab/app/build/outputs/apk/debug/app-debug.apk
@@ -34,4 +34,5 @@ jobs:
           path: |
             theme-lab/app/build/outputs/apk/debug/app-debug.apk
             theme-lab/apk-sha256.txt
+            theme-lab/engine/build/test-results/testDebugUnitTest/*.xml
           if-no-files-found: error

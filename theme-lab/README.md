@@ -1,10 +1,5 @@
-# Zero Theme Lab
-Independent Android project on feature/zero-theme-lab. The production app remains unchanged and is not included in this Gradle build.
-
-Build from repository root: `./gradlew -p theme-lab :app:assembleDebug` (JDK 17, Android SDK 35).
-APK: theme-lab/app/build/outputs/apk/debug/app-debug.apk.
-Application ID com.zero.themelab; can coexist with com.zerokeyboard.ime. Debug signed, no production signing keys. No native build, external runtime dependencies, dictionaries, microphone, IME, or network permission.
-
-v0.1: six procedural themes; Arabic/English visual layouts; number row; configurable opacity/radius/gap/gleam/height; key popup, gesture trail, persisted settings. Preview is not a functional keyboard and uses approximate geometry. Glass is simulated with gradients, not actual behind-window refraction. No claim of Gboard parity or measured 120 Hz.
-
-Integration: port immutable ThemeSpec tokens and replace prototype key geometry with production IME key bounds and states. Keep LabActivity out of production. Do not merge without owner approval. Next gates: exact tablet/phone geometry, landscape/split layouts, real renderer adapter, text contrast, theme file import/export, toolbar and voice/clipboard UI, animations and real-device frame-time validation.
+# Zero Visual Lab v0.2
+Standalone Android Gradle project; main IME is not built. Run ./gradlew -p theme-lab :engine:testDebugUnitTest :app:assembleDebug. Package com.zero.themelab; debug signing only. No runtime third-party libraries, native code, model assets, IME or Internet permission.
+14 presets; six procedural materials (glass, matte, metal, OLED, ceramic, neon); adjustable palette, key opacity, shape, spacing, reflection, depth, ambient light, trail thickness/fade, typography and height. Layout preview in Arabic/English, full/split-row/floating; static suggestions/tools/voice toolbar variants. Theme JSON schema v2 via Android document picker, bounded 32KB; local state persisted. Cached shaders and typeface; contrast fallback against estimated surface. Large-screen two-panel layout.
+Limitations: no actual window refraction, blur, keyboard service or voice/glide recognition. Preview geometry is approximate; split bottom row remains joined; voice waveform is static. Display refresh label is hardware-reported, not measured FPS. Custom Canvas accessibility and actual-device testing remain gates. Previous v1 customization state not migrated. Theme files are data only, no external assets.
+Integration contract: share ThemeSpec, ThemeCodec and material renderer; production adapter must use real key bounds and state. No merging without owner approval. Next: visual comparison against production/Gboard, screenshot regression, true split bottom row and floating resize, frame timing and automated runtime tests, live motion effects and theme asset management.
