@@ -11,8 +11,8 @@ import xml.etree.ElementTree as ET
 PIN = "f8ec91a982835911cc224fa99434c3396d4cd562"
 PACKAGE = "com.zerokeyboard.ime"
 NS = "{http://schemas.android.com/apk/res/android}"
-VERSION_CODE = 105
-VERSION_NAME = "0.2.3-engine-preview"
+VERSION_CODE = 106
+VERSION_NAME = "0.2.4-functional-preview"
 
 def replace(path, before, after, count=1):
     text = path.read_text(encoding="utf-8")
