@@ -81,14 +81,13 @@ in a non-password editor that prohibits personal learning. The English
 audio was again decoded and inserted. The observed Stop-to-insertion
 interval was 139.880 s. Device logs put Recording 381 ms and 111 ms after
 Preparing in the two sessions. The full audio replay recorded the final text
-136.707 s after entering Processing on this x86 emulator. The large gap
-persists past microphone startup and must not be presented as Pad 5 timing.
+136.707 s after entering Processing on this x86 emulator. Pad 5 processing
+and overall latency still require measurement.
 
 The gesture fixture stopped before sending swipes because Android API 33
 rejected its long-form activity flag. The emulator-only retry uses numeric
 intent flags and reuses the same APK after verifying its SHA-256 and source
-commit. It skips the already measured English WAV replay. The production APK
-is unchanged by this test-only retry.
+commit. It skips the already measured English WAV replay.
 
 Matched screenshots from run 46236917111 have a toolbar top at y=1452 in
 both Arabic and English on the 1080×2400 phone emulator (39.5% bottom region,
@@ -96,3 +95,20 @@ including navigation). Compare Pad 5 and Gboard only on the same editor,
 language and geometry.
 
 [Android 13 timing artifacts](https://github.com/amroalhamedi2022-hue/my-keyboard/actions/runs/46238111681)
+
+## Gesture verification on Android 13
+
+[Run 46239225901](https://github.com/amroalhamedi2022-hue/my-keyboard/actions/runs/46239225901)
+reused the SHA-256-verified APK from `7dc710c` and passed 13 checks. A finger
+moving from Q to W appended only W to the editor. A left drag from Backspace
+changed `qw two` to `qw `. Single continuous touch paths switched into glide
+and inserted `stop` in English and `سلام` in Arabic. The run retained actual
+screenshots of both glide results, moving-key insertion, word deletion and
+numeric mode. The report's word-delete description said “mixed-script field”.
+The actual fixture for that case used English text. Earlier bilingual taps
+and JVM mixed-script boundary tests provide separate evidence.
+
+Hand-drawn trajectories, Arabic word deletion on Android, movement while a
+key preview is visible, copy/cut and clipboard recovery on Android and
+comparisons with the physical Pad 5 remain open. Two scripted words do not
+establish general glide accuracy.

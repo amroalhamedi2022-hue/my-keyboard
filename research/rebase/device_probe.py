@@ -133,7 +133,7 @@ def moving_key_smoke(out, checks):
 
 def word_delete_smoke(out, checks):
     # The final word has three letters. A three-quarter key swipe must remove
-    # the entire word, while preserving the previous mixed-language text.
+    # the entire word, while preserving the preceding editor text.
     prefix = field("zero_probe_normal").get("text", "").lower().rstrip(" ")
     for character in " two":
         tap(ord(character))
@@ -145,7 +145,7 @@ def word_delete_smoke(out, checks):
     adb("shell", "input", "swipe", str(x), str(y), str(x - spacing * 3 // 4), str(y), "180")
     check_text("zero_probe_normal", prefix + " ")
     snapshot(out, "word-drag")
-    checks.append("real backspace drag removes one whole word in a mixed-script field")
+    checks.append("real backspace drag removes one whole word in the editor")
 
 
 def adaptive_settings_smoke(out, checks):

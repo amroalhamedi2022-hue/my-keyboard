@@ -140,3 +140,9 @@ improve strict mixed WER. Base had lower WER at higher median cold latency, and
 the lexical errors remain too frequent for a default model switch. No decoding
 parameter or model default changed. Record real bilingual Levantine speech and
 Pad 5 latency before evaluating any default again.
+
+In a separate host pilot, adding `--no-fallback` left mixed WER at 79.1%.
+On the 16 Palestinian samples it raised strict WER from 92.0% with
+temperature fallback to 110.8% (277 errors for 250 words, including extra
+recognized words). Retain fallback pending evidence for a more accurate
+decoder.
