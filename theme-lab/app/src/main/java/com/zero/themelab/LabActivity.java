@@ -35,10 +35,12 @@ public final class LabActivity extends Activity {
         try{current=ThemeCodec.decode(prefs.getString("theme",""));}catch(Exception ignored){}
         LinearLayout root=column();root.setPadding(dp(16),dp(12),dp(16),dp(12));root.setBackgroundColor(0xff10151e);setContentView(root);
         getWindow().setStatusBarColor(0xff10151e);getWindow().setNavigationBarColor(0xff10151e);
-        root.addView(label("ZERO  /  VISUAL LAB",25,Color.WHITE));root.addView(label("Material studio · Offline · v0.2",13,0xffa9b7ca));
+        root.addView(label("ZERO  /  VISUAL LAB",25,Color.WHITE));root.addView(label("Live keyboard studio · Offline · v0.3",13,0xffa9b7ca));
         LinearLayout body=new LinearLayout(this);boolean wide=getResources().getConfiguration().screenWidthDp>=840;body.setOrientation(wide?LinearLayout.HORIZONTAL:LinearLayout.VERTICAL);root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
         LinearLayout stage=column();stage.setPadding(0,dp(12),wide?dp(12):0,dp(8));body.addView(stage,wide?new LinearLayout.LayoutParams(0,-1,1.35f):new LinearLayout.LayoutParams(-1,-2));
         preview=new KeyboardPreview(this);stage.addView(preview,new LinearLayout.LayoutParams(-1,dp(230)));detail=label("",12,0xffc1cddd);stage.addView(detail);
+        LinearLayout setup=new LinearLayout(this);stage.addView(setup);Button enable=new Button(this);enable.setText("1 · Enable");setup.addView(enable,new LinearLayout.LayoutParams(0,-2,1));enable.setOnClickListener(v->startActivity(new Intent(android.provider.Settings.ACTION_INPUT_METHOD_SETTINGS)));Button pick=new Button(this);pick.setText("2 · Select");setup.addView(pick,new LinearLayout.LayoutParams(0,-2,1));pick.setOnClickListener(v->((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).showInputMethodPicker());
+        EditText test=new EditText(this);test.setHint("3 · Type here / جرّب الكتابة هنا");test.setSingleLine(true);test.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);test.setSaveEnabled(false);test.setImeOptions(android.view.inputmethod.EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING);stage.addView(test);stage.setFocusableInTouchMode(true);stage.requestFocus();
         ScrollView sc=new ScrollView(this);body.addView(sc,wide?new LinearLayout.LayoutParams(0,-1,1):new LinearLayout.LayoutParams(-1,0,1));controls=column();controls.setPadding(dp(8),0,dp(8),dp(24));sc.addView(controls);
         heading("01  /  Collection");
         LinearLayout collection=new LinearLayout(this);collection.setOrientation(LinearLayout.HORIZONTAL);HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);hs.addView(collection);controls.addView(hs);
@@ -50,7 +52,7 @@ public final class LabActivity extends Activity {
         heading("03  /  Typography and motion");
         sliders[6]=slider("Trail width",9);sliders[7]=slider("Trail fade (× 10 ms)",120);sliders[8]=slider("Text scale (70–130%)",60);
         heading("04  /  Layout and toolbar");
-        layout=spinner(new String[]{"Full width","Split (row preview)","Floating"});controls.addView(layout);
+        layout=spinner(new String[]{"Full width","Split","Floating (fixed center)"});controls.addView(layout);
         toolbar=spinner(new String[]{"Suggestions","Tools","Voice waveform (static)"});controls.addView(toolbar);
         arabic=new Switch(this);arabic.setText("Arabic visual layout");controls.addView(arabic);numbers=new Switch(this);numbers.setText("Number row");controls.addView(numbers);
         SeekBar height=slider("Preview height (160–320 dp)",160);

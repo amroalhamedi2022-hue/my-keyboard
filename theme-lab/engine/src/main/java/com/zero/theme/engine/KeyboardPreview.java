@@ -6,7 +6,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import java.util.ArrayList;
 
-/** Visual prototype only. Production adapter must supply actual key geometry and states. */
+/** Shared visual surface for lab preview and lightweight IME; no dictionary or recognizer. */
 public final class KeyboardPreview extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path trail = new Path();
@@ -14,7 +14,15 @@ public final class KeyboardPreview extends View {
     private final ArrayList<String> labels = new ArrayList<>();
     private ThemeSpec theme=ThemeSpec.presets()[0];
     private boolean arabic=false, numbers=true, touching=false, moved=false;
-    private int layout=0, toolbarMode=0;
+    private int layout=0, toolbarMode=0, page=0;
+    private boolean shifted=false, live=false;
+    public interface KeyListener { void onKey(String key); }
+    private KeyListener listener;
+    public void setKeyListener(KeyListener value){listener=value;live=value!=null;invalidate();}
+    public void setShifted(boolean value){if(shifted!=value){shifted=value;rebuild();invalidate();}}
+    public void setPage(int value){if(page!=value){page=value;rebuild();invalidate();}}
+    public boolean isShifted(){return shifted;}
+    public int getPage(){return page;}
     private float leftBound,rightBound,lastX,lastY;
     private Shader ambient;
     private int[] inks=new int[0];
@@ -51,11 +59,18 @@ public final class KeyboardPreview extends View {
         ambient=new RadialGradient(w*.75f,h*.08f,Math.max(w,h)*.8f,withAlpha(theme.accent,.35f*theme.ambient),withAlpha(theme.accent,0),Shader.TileMode.CLAMP);
         float y=toolbar;
         if(numbers){row("1 2 3 4 5 6 7 8 9 0".split(" "),y,row,inset,w-2*inset);y+=row;}
-        String[][] lines=arabic?new String[][]{"ض ص ث ق ف غ ع ه خ ح ج".split(" "),"ش س ي ب ل ا ت ن م ك ط".split(" "),"⇧ ئ ء ؤ ر لا ى ة و ز ظ ⌫".split(" ")}:new String[][]{"Q W E R T Y U I O P".split(" "),"A S D F G H J K L".split(" "),"⇧ Z X C V B N M ⌫".split(" ")};
+        String[][] lines;
+        if(page==1)lines=new String[][]{"! @ # $ % ^ & * ( )".split(" "),"- _ + = / : ; \" ' ?".split(" "),"[ ] { } < > . ، ؛ ⌫".split(" ")};
+        else if(page==2)lines=new String[][]{"😀 😁 😂 🤣 😊 😍 😎 🤔 😢 😭".split(" "),"👍 👎 🙏 👏 ❤️ 💙 🔥 ✨ 🎉 ✅".split(" "),"🙂 🙃 😉 😅 😴 💯 🌹 ⭐ ⌫".split(" ")};
+        else if(arabic)lines=shifted?new String[][]{"َ ً ُ ٌ ِ ٍ ْ ّ أ إ آ".split(" "),"ش س ي ب ل ا ت ن م ك ط".split(" "),"⇧ ئ ء ؤ ر لا ى ة و ز ظ ⌫".split(" ")}:new String[][]{"ض ص ث ق ف غ ع ه خ ح ج د".split(" "),"ش س ي ب ل ا ت ن م ك ط ذ".split(" "),"⇧ ئ ء ؤ ر لا ى ة و ز ظ ⌫".split(" ")};
+        else lines=shifted?new String[][]{"Q W E R T Y U I O P".split(" "),"A S D F G H J K L".split(" "),"⇧ Z X C V B N M ⌫".split(" ")}:new String[][]{"q w e r t y u i o p".split(" "),"a s d f g h j k l".split(" "),"⇧ z x c v b n m ⌫".split(" ")};
         for(int i=0;i<lines.length;i++){float pad=(!arabic&&i==1)?w*.044f:0;row(lines[i],y,row,inset+pad,w-2*(inset+pad));y+=row;}
-        float[] weights={1.15f,.8f,.8f,4.5f,.8f,1.25f};String[] bottom={"?123","☺","🌐",arabic?"العربية":"English",",","↵"};
-        float x=inset,unit=(w-2*inset)/9.3f,gap=theme.gap*scale;
-        for(int i=0;i<weights.length;i++){float end=x+unit*weights[i];keys.add(new RectF(x+gap/2,y+gap/2,end-gap/2,y+row-gap/2));labels.add(bottom[i]);x=end;}
+        String language=arabic?"العربية":"English";
+        float[] weights=layout==1?new float[]{1.15f,.8f,.8f,1.9f,1.9f,.8f,1.25f}:new float[]{1.15f,.8f,.8f,4.5f,.8f,1.25f};
+        String[] bottom=layout==1?new String[]{page==1?"ABC":"?123","☺","🌐",language,language,arabic?"،":".","↵"}:new String[]{page==1?"ABC":"?123","☺","🌐",language,arabic?"،":".","↵"};
+        float centerGap=layout==1?(w-2*inset)*.13f:0,total=0;for(float weight:weights)total+=weight;
+        float x=inset,unit=(w-2*inset-centerGap)/total,gap=Math.min(theme.gap*scale,unit*.35f);
+        for(int i=0;i<weights.length;i++){if(layout==1&&i==4)x+=centerGap;float end=x+unit*weights[i];keys.add(new RectF(x+gap/2,y+gap/2,end-gap/2,y+row-gap/2));labels.add(bottom[i]);x=end;}
         surfaces=new Shader[keys.size()];inks=new int[keys.size()];
         for(int i=0;i<keys.size();i++){RectF r=keys.get(i);boolean action=labels.get(i).equals("↵");surfaces[i]=MaterialRenderer.surface(theme,r,action);int bg=ThemeSpec.mix(theme.top,theme.bottom,r.centerY()/h);int surface=action?theme.accent:ThemeSpec.mix(bg,theme.key,theme.opacity);inks[i]=ThemeSpec.readableInk(theme.text,surface);}
     }
@@ -69,10 +84,11 @@ public final class KeyboardPreview extends View {
         color(withAlpha(theme.key,theme.opacity*.55f));c.drawRoundRect(leftBound+8*scale,4*scale,rightBound-8*scale,toolbar-3*scale,round,round,p);
         int toolbarInk=ThemeSpec.readableInk(theme.text,ThemeSpec.mix(theme.top,theme.key,theme.opacity*.55f));
         text(c,"⊞",leftBound+24*scale,toolbar/2,16*scale,toolbarInk);
-        if(toolbarMode==0){text(c,arabic?"مرحبا":"Hello",w*.34f,toolbar/2,13*scale,toolbarInk);text(c,arabic?"كيف":"Zero",w*.5f,toolbar/2,13*scale,toolbarInk);text(c,arabic?"الحال":"Keyboard",w*.66f,toolbar/2,13*scale,toolbarInk);}
+        if(live){text(c,theme.id,w*.5f,toolbar/2,14*scale,toolbarInk);text(c,"›",rightBound-24*scale,toolbar/2,24*scale,toolbarInk);}
+        else if(toolbarMode==0){text(c,arabic?"مرحبا":"Hello",w*.34f,toolbar/2,13*scale,toolbarInk);text(c,arabic?"كيف":"Zero",w*.5f,toolbar/2,13*scale,toolbarInk);text(c,arabic?"الحال":"Keyboard",w*.66f,toolbar/2,13*scale,toolbarInk);}
         else if(toolbarMode==1){text(c,"☺     ▤     ✎     ⚙",w*.5f,toolbar/2,17*scale,toolbarInk);}
         else {float center=w*.5f;for(int i=-8;i<=8;i++){float bar=(4+((i*i+7)%13))*scale;color(withAlpha(theme.accent,.9f));c.drawRoundRect(center+i*5*scale,toolbar/2-bar/2,center+i*5*scale+2*scale,toolbar/2+bar/2,scale,scale,p);}}
-        color(toolbarInk);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f*scale);float mx=rightBound-24*scale;c.drawRoundRect(mx-3*scale,8*scale,mx+3*scale,20*scale,3*scale,3*scale,p);c.drawArc(mx-6*scale,12*scale,mx+6*scale,25*scale,0,180,false,p);c.drawLine(mx,25*scale,mx,28*scale,p);p.setStyle(Paint.Style.FILL);
+        if(!live){color(toolbarInk);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(1.5f*scale);float mx=rightBound-24*scale;c.drawRoundRect(mx-3*scale,8*scale,mx+3*scale,20*scale,3*scale,3*scale,p);c.drawArc(mx-6*scale,12*scale,mx+6*scale,25*scale,0,180,false,p);c.drawLine(mx,25*scale,mx,28*scale,p);p.setStyle(Paint.Style.FILL);}
         for(int i=0;i<keys.size();i++){
             RectF r=keys.get(i);float corner=Math.min(round,Math.min(r.width(),r.height())/2);
             if(theme.depth>0){color(withAlpha(0xff000000,.28f*theme.depth));c.drawRoundRect(r.left,r.top+2*scale*theme.depth,r.right,r.bottom+2*scale*theme.depth,corner,corner,p);}
@@ -90,7 +106,7 @@ public final class KeyboardPreview extends View {
         switch(e.getActionMasked()){
             case MotionEvent.ACTION_DOWN: touching=true;moved=false;released=0;downX=x;downY=y;lastX=x;lastY=y;trail.reset();trail.moveTo(x,y);pressed=-1;for(int i=0;i<keys.size();i++)if(keys.get(i).contains(x,y)){pressed=i;break;}getParent().requestDisallowInterceptTouchEvent(true);invalidate();return true;
             case MotionEvent.ACTION_MOVE: if(!touching)return false;if(Math.hypot(x-downX,y-downY)>8*scale)moved=true;if(moved){trail.quadTo(lastX,lastY,(lastX+x)/2,(lastY+y)/2);lastX=x;lastY=y;}invalidate();return true;
-            case MotionEvent.ACTION_UP: if(moved)trail.lineTo(x,y);touching=false;released=android.os.SystemClock.uptimeMillis();pressed=-1;getParent().requestDisallowInterceptTouchEvent(false);if(!moved)performClick();invalidate();return true;
+            case MotionEvent.ACTION_UP: if(moved)trail.lineTo(x,y);touching=false;released=android.os.SystemClock.uptimeMillis();String chosen=pressed>=0&&keys.get(pressed).contains(x,y)?labels.get(pressed):null;pressed=-1;getParent().requestDisallowInterceptTouchEvent(false);if(!moved){performClick();if(listener!=null){if(chosen!=null)listener.onKey(chosen);else if(y<35*scale&&x>=leftBound&&x<=rightBound){if(x<leftBound+60*scale)listener.onKey("SETTINGS");else if(x>rightBound-60*scale)listener.onKey("NEXT_THEME");}}}invalidate();return true;
             case MotionEvent.ACTION_CANCEL:touching=false;pressed=-1;released=0;trail.reset();getParent().requestDisallowInterceptTouchEvent(false);invalidate();return true;
             default:return true;
         }
