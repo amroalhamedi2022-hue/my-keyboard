@@ -1,0 +1,37 @@
+name: Zero Theme Lab APK
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/zero-theme-lab']
+    paths: ['theme-lab/BUILD_MILESTONE']
+permissions:
+  contents: read
+concurrency:
+  group: zero-theme-lab
+  cancel-in-progress: false
+jobs:
+  lab:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Assemble standalone APK
+        run: ./gradlew -p theme-lab :app:assembleDebug --no-daemon
+      - name: Report size and SHA256
+        run: |
+          APK=theme-lab/app/build/outputs/apk/debug/app-debug.apk
+          ls -lh "$APK"
+          sha256sum "$APK" | tee theme-lab/apk-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zero-theme-lab-debug
+          path: |
+            theme-lab/app/build/outputs/apk/debug/app-debug.apk
+            theme-lab/apk-sha256.txt
+          if-no-files-found: error
