@@ -72,3 +72,27 @@ records timestamped voice state transitions without logging user text or
 audio. Continue to require Pad 5 and human accuracy evidence.
 
 [Android 13 run and evidence](https://github.com/amroalhamedi2022-hue/my-keyboard/actions/runs/46236917111)
+
+## Android 13 timing run 46238111681
+
+At `7dc710c`, the APK and permission audit passed and the runtime probe recorded
+11 successful checks, adding a real numeric tap and microphone suppression
+in a non-password editor that prohibits personal learning. The English
+audio was again decoded and inserted. The observed Stop-to-insertion
+interval was 139.880 s. Device logs put Recording 381 ms and 111 ms after
+Preparing in the two sessions. The full audio replay recorded the final text
+136.707 s after entering Processing on this x86 emulator. The large gap
+persists past microphone startup and must not be presented as Pad 5 timing.
+
+The gesture fixture stopped before sending swipes because Android API 33
+rejected its long-form activity flag. The emulator-only retry uses numeric
+intent flags and reuses the same APK after verifying its SHA-256 and source
+commit. It skips the already measured English WAV replay. The production APK
+is unchanged by this test-only retry.
+
+Matched screenshots from run 46236917111 have a toolbar top at y=1452 in
+both Arabic and English on the 1080×2400 phone emulator (39.5% bottom region,
+including navigation). Compare Pad 5 and Gboard only on the same editor,
+language and geometry.
+
+[Android 13 timing artifacts](https://github.com/amroalhamedi2022-hue/my-keyboard/actions/runs/46238111681)

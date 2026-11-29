@@ -17,6 +17,7 @@ DISCARD = "discard"
 RECORDING = "recording"
 STOP = "stop"
 SETTINGS = PACKAGE + "/helium314.keyboard.settings.SettingsActivity"
+FRESH_TASK_FLAGS = "0x10008000"  # FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK
 
 def adb(*args):
     return subprocess.run(["adb","-s","emulator-5554",*args],check=True,capture_output=True,timeout=45).stdout
@@ -93,7 +94,7 @@ def language(ar):
 def fresh_editor(seed="qw"):
     # Use a disposable task. Tapping an existing EditText to focus it can also
     # relocate its cursor, which makes suffix assertions ambiguous.
-    adb("shell", "am", "start", "-W", "--activity-new-task", "--activity-clear-task", "-n", FIXTURE)
+    adb("shell", "am", "start", "-W", "-f", FRESH_TASK_FLAGS, "-n", FIXTURE)
     focus("zero_probe_normal")
     language(False)
     for character in seed:
@@ -169,7 +170,7 @@ def adaptive_settings_smoke(out, checks):
         adb("shell", "wm", "size", "reset")
 
 def enable_glide():
-    adb("shell", "am", "start", "-W", "--activity-new-task", "--activity-clear-task", "-n", SETTINGS)
+    adb("shell", "am", "start", "-W", "-f", FRESH_TASK_FLAGS, "-n", SETTINGS)
     touch_node(wait(lambda: named("Zero Voice & Glide")))
     switch = wait(lambda: named("Enable experimental glide typing"))
     if switch.get("checked") != "true":
@@ -264,6 +265,7 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--candidate",type=Path,required=True);p.add_argument("--fixture",type=Path,required=True);p.add_argument("--out",type=Path,required=True)
     p.add_argument("--english-wav", type=Path)
+    p.add_argument("--skip-voice-replay", action="store_true")
     p.add_argument("--adaptive-settings", action="store_true")
     p.add_argument("--functional-gestures", action="store_true")
     p.add_argument("--emulator-grpc-port", type=int, default=8554)
@@ -308,7 +310,7 @@ def main():
         voice_error = None
         try:
             voice_smoke(a.out, result["checks"])
-            if a.english_wav:
+            if a.english_wav and not a.skip_voice_replay:
                 transcription_smoke(a.out, result["checks"], a.english_wav, a.emulator_grpc_port)
         except Exception as error:
             voice_error = error
