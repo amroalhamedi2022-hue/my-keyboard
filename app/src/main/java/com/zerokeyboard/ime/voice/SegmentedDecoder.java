@@ -9,9 +9,10 @@ public final class SegmentedDecoder implements AutoCloseable {
  private final Future<String> result;
  private volatile boolean finished,cancelled,workerEnded;
  private volatile String completedText="";
- public SegmentedDecoder(Decoder decode,Consumer<String> partial){result=worker.submit(()->{
+ public SegmentedDecoder(Decoder decode,Consumer<String> partial){this(()->{},decode,partial);}
+ public SegmentedDecoder(Runnable prepare,Decoder decode,Consumer<String> partial){result=worker.submit(()->{
   StringBuilder text=new StringBuilder();
-  try{while(!cancelled&&(!finished||!queue.isEmpty())){
+  try{if(!cancelled)prepare.run();while(!cancelled&&(!finished||!queue.isEmpty())){
     AudioSegments.Chunk chunk=queue.poll(50,TimeUnit.MILLISECONDS);if(chunk==null)continue;
     try{if(cancelled)break;String words=decode.decode(chunk);if(cancelled)break;if(words==null||words.trim().isEmpty())continue;
      String clean=words.trim();if(text.length()+clean.length()+1>16000)throw new IllegalStateException("dictation text limit");

@@ -50,6 +50,12 @@ replace(service,"    private boolean allowed(){",'''    // Evaluation-only stati
                     }
                     if (evaluationRecording) {
                         result.put(new org.json.JSONObject().put("control", "recording"));
+                        if (stop != null && stop.isEnabled() && stop.getWidth() > 0) {
+                            int[] point = new int[2];
+                            stop.getLocationOnScreen(point);
+                            result.put(new org.json.JSONObject().put("control", "stop")
+                                .put("x", point[0] + stop.getWidth()/2).put("y", point[1] + stop.getHeight()/2));
+                        }
                     }
                     if (processing) {
                         result.put(new org.json.JSONObject().put("control", "processing"));

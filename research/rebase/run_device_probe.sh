@@ -12,6 +12,10 @@ if [[ ${ZERO_ADAPTIVE_SETTINGS_SMOKE:-false} == true ]]; then
     args+=(--adaptive-settings)
 fi
 
+if [[ ${ZERO_FUNCTIONAL_GESTURES:-false} == true ]]; then
+    args+=(--functional-gestures)
+fi
+
 replay_dir=/tmp/zero-dictation
 if [[ -f "$replay_dir/english.wav" ]]; then
     proto_root="$ANDROID_HOME/emulator/lib"

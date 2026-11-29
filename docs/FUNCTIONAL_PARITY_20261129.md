@@ -26,3 +26,27 @@ This is a function-first milestone. Keep the pinned HeliBoard core, offline AR/E
 
 ## Release gate
 No new APK produced in this batch; no whole-device test was performed. Use one deliberate candidate build when the coherent functional batch and expanded probes are ready. Verify physical tablet behavior and signing certificate before owner delivery. The current preview only shows partial dictation in the voice panel, not true live editor insertion. No Gboard APK installed or reverse-engineered here; public behavior comparison and clean-room independent implementations only.
+
+## Follow-up on the signed 0.2.4 baseline
+
+Checked the owner APK as package `com.zerokeyboard.ime`, version code 106,
+certificate SHA-256
+`a0c2454c1ec3b80e0e20def4c94d9e31e8dc52368a589cf7299e97c6ed087afe`.
+The baseline already contains Android personal dictionary import, custom
+keypress sounds, clipboard reconciliation, drag-to-current-key and word
+deletion. The baseline still requires explicitly enabling the geometric glide
+decoder in Zero Voice & Glide.
+
+| Area | State | Evidence and limits |
+|---|---|---|
+| Continuous dictation preparation | Tested with limitations | The decoder thread now opens the verified model while capture starts. Host JNI replay of the public English WAV produced an identical transcript with and without preparation. One run took 1.202 s cold, or 0.032 s preparation plus 1.189 s decode. Cancellation blocked both native entry points. This measures the host bridge only. |
+| Mixed-language quality | Tested with limitations | The bundled model remains Tiny. See ASR_BENCHMARK.md for accuracy on Palestinian, read Arabic and synthetic code-switch speech. True streaming composition in the editor remains in development. |
+| Glide and personal dictionary | Implemented but untested | The opt-in decoder tolerates a letter-case redraw when letter regions match. There are localized optional trail and personal dictionary controls. Saved words are filtered by language and accessed on the ranking worker, outside password and incognito input. Android settings and insertion still need runtime validation. |
+| Runtime probes | Implemented but untested | Android 13 probe opens the real Stop control after WAV replay and tests backspace word selection, moving between keys, and continuous English/Arabic paths. Paths are simulated emulator touches, with human swipe accuracy and Pad 5 geometry still to measure. |
+| Gboard layout, clipboard, audio and comprehensive parity | Tested with limitations | Source baseline and public/manual behavior references are available. No physical Pad 5 session in this environment. Keep the acceptance cases above open. |
+
+Preparation, public-API preflight and diff checks passed on the pinned HeliBoard
+tree. Host tests passed 17 segmentation and queue cases, 100 interrupted
+sessions, 17 glide-admission checks, 11 ASR tool checks and 3 runtime-probe
+helper checks. Keep the engineering workflow separate from the signed release
+gate.

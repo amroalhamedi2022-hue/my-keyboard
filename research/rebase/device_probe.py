@@ -15,6 +15,7 @@ FIXTURE="com.zerokeyboard.ime/.ImeProbeActivity"
 MICROPHONE = -233
 DISCARD = "discard"
 RECORDING = "recording"
+STOP = "stop"
 SETTINGS = PACKAGE + "/helium314.keyboard.settings.SettingsActivity"
 
 def adb(*args):
@@ -107,6 +108,34 @@ def bounds(node):
 def named(text):
     return find_node(lambda node: text in (node.get("text"), node.get("content-desc")))
 
+def moving_key_smoke(out, checks):
+    prefix = field("zero_probe_normal").get("text", "").lower()
+    first = wait(lambda: key(ord("q")))
+    second = wait(lambda: key(ord("w")))
+    adb("shell", "input", "swipe", str(first["x"]), str(first["y"]),
+        str(second["x"]), str(second["y"]), "150")
+    check_text("zero_probe_normal", prefix + "w")
+    snapshot(out, "moving-key")
+    checks.append("moving a finger between two keys inserts only the key at release")
+
+
+def word_delete_smoke(out, checks):
+    # The final word has three letters. A three-quarter key swipe must remove
+    # the entire word, while preserving the previous mixed-language text.
+    prefix = field("zero_probe_normal").get("text", "").lower().rstrip(" ")
+    for character in " two":
+        tap(ord(character))
+    check_text("zero_probe_normal", prefix + " two")
+    backspace = wait(lambda: key(-7))
+    spacing = abs(wait(lambda: key(ord("w")))["x"] - wait(lambda: key(ord("q")))["x"])
+    assert spacing > 0, "letter keys overlap"
+    x, y = backspace["x"], backspace["y"]
+    adb("shell", "input", "swipe", str(x), str(y), str(x - spacing * 3 // 4), str(y), "180")
+    check_text("zero_probe_normal", prefix + " ")
+    snapshot(out, "word-drag")
+    checks.append("real backspace drag removes one whole word in a mixed-script field")
+
+
 def adaptive_settings_smoke(out, checks):
     adb("shell", "am", "start", "-W", "-n", SETTINGS)
     wait(lambda: named("Zero Voice & Glide"))
@@ -127,6 +156,31 @@ def adaptive_settings_smoke(out, checks):
     finally:
         adb("shell", "wm", "density", "reset")
         adb("shell", "wm", "size", "reset")
+
+def enable_glide():
+    adb("shell", "am", "start", "-W", "-n", SETTINGS)
+    touch_node(wait(lambda: named("Zero Voice & Glide")))
+    switch = wait(lambda: named("Enable experimental glide typing"))
+    if switch.get("checked") != "true":
+        touch_node(switch)
+    wait(lambda: (lambda node: node is not None and node.get("checked") == "true")(
+        named("Enable experimental glide typing")))
+    adb("shell", "input", "keyevent", "BACK")
+
+
+def glide_smoke(out, checks, port):
+    from emulator_touch import swipe_path
+
+    for arabic, word in ((False, "stop"), (True, "سلام")):
+        language(arabic)
+        locations = [wait(lambda: key(ord(letter))) for letter in word]
+        previous = field("zero_probe_normal").get("text")
+        swipe_path([(item["x"], item["y"]) for item in locations], port)
+        wait(lambda: (lambda node: node is not None and node.get("text") != previous
+                      and node.get("text", "").casefold().rstrip().endswith(word))(field("zero_probe_normal")))
+        snapshot(out, "glide-arabic" if arabic else "glide-english")
+        checks.append(f"emulator sent one continuous gesture and observed the word {word!r} in the editor")
+
 
 def permission_button(name):
     return find_node(lambda n: n.get("resource-id", "").endswith(":id/" + name))
@@ -160,7 +214,14 @@ def transcription_smoke(out, checks, wav_path, port):
     wait(lambda: key(RECORDING), seconds=90)
     started = time.monotonic()
     replay_wav(wav_path, port)
+    replay_ended = time.monotonic()
     snapshot(out, "voice-after-replay")
+    # Continuous dictation stays open after a pause. Stop using the actual UI
+    # control, never interpreting a keyboard key or Processing/Cancel as Stop.
+    stop_requested = None
+    if key(RECORDING):
+        stop_requested = time.monotonic()
+        tap(STOP)
     print("Audio replay finished; visible voice state:",
           "processing" if key("processing") else "recording" if key(RECORDING) else "idle", flush=True)
     expected = "what your country can do for you"
@@ -171,9 +232,14 @@ def transcription_smoke(out, checks, wav_path, port):
         return text if expected in " ".join(re.findall(r"[a-z]+", text)) else None
 
     inserted = wait(transcript, seconds=120)
+    observed = time.monotonic()
     (out / "english-dictation.json").write_text(json.dumps({
         "editor_text": inserted,
-        "replay_to_observed_insertion_seconds": round(time.monotonic() - started, 3),
+        "replay_to_observed_insertion_seconds": round(observed - started, 3),
+        "replay_completed_to_observed_insertion_seconds": round(observed - replay_ended, 3),
+        "stop_to_observed_insertion_seconds": (
+            round(observed - stop_requested, 3) if stop_requested is not None else None
+        ),
         "required_phrase": expected,
     }, indent=2))
     snapshot(out, "voice-inserted")
@@ -184,6 +250,7 @@ def main():
     p.add_argument("--candidate",type=Path,required=True);p.add_argument("--fixture",type=Path,required=True);p.add_argument("--out",type=Path,required=True)
     p.add_argument("--english-wav", type=Path)
     p.add_argument("--adaptive-settings", action="store_true")
+    p.add_argument("--functional-gestures", action="store_true")
     p.add_argument("--emulator-grpc-port", type=int, default=8554)
     a=p.parse_args();a.out.mkdir(parents=True,exist_ok=True);result={"checks":[]}
     try:
@@ -223,12 +290,41 @@ def main():
         tap(ord("a"))
         wait(lambda:(lambda n:n is not None and n.get("text","").lower()=="qwضa")(field("zero_probe_normal")))
         result["checks"].append("switch back to English")
-        voice_smoke(a.out, result["checks"])
-        if a.english_wav:
-            transcription_smoke(a.out, result["checks"], a.english_wav, a.emulator_grpc_port)
+        voice_error = None
+        try:
+            voice_smoke(a.out, result["checks"])
+            if a.english_wav:
+                transcription_smoke(a.out, result["checks"], a.english_wav, a.emulator_grpc_port)
+        except Exception as error:
+            voice_error = error
+            result["voice_error"] = str(error)
+            snapshot(a.out, "voice-failure")
         focus("zero_probe_password");snapshot(a.out,"password")
         wait(lambda: key(MICROPHONE) is None)
         result["checks"].append("voice toolbar action hidden in password field")
+        if a.functional_gestures:
+            focus("zero_probe_normal")
+            language(False)
+            try:
+                moving_key_smoke(a.out, result["checks"])
+            except Exception as error:
+                result["moving_key_error"] = str(error)
+                snapshot(a.out, "moving-key-failure")
+            try:
+                word_delete_smoke(a.out, result["checks"])
+            except Exception as error:
+                result["word_delete_error"] = str(error)
+                snapshot(a.out, "word-drag-failure")
+            if a.english_wav:
+                enable_glide()
+                adb("shell","am","start","-W","-n",FIXTURE)
+                focus("zero_probe_normal")
+                glide_smoke(a.out, result["checks"], a.emulator_grpc_port)
+            gesture_errors = [result[name] for name in ("moving_key_error", "word_delete_error") if name in result]
+            if gesture_errors:
+                raise AssertionError(gesture_errors)
+        if voice_error is not None:
+            raise voice_error
         if settings_error is not None:
             raise settings_error
     except Exception as e:

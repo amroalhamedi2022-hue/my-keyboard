@@ -14,4 +14,7 @@
     <string name="zero_voice_model_fallback">Using the included Tiny model because Base is missing.</string>
     <string name="zero_delete_saved_clips">Delete saved keyboard clips</string>
     <string name="zero_delete_saved_clips_message">Delete saved and pinned items from Zero Keyboard’s clipboard history?</string>
+    <string name="zero_glide_enable">Enable experimental glide typing</string>
+    <string name="zero_glide_show_trail">Show glide trail</string>
+    <string name="zero_glide_use_saved_words">Use saved personal dictionary words for glide</string>
 </resources>

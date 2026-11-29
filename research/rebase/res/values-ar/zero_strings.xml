@@ -14,4 +14,7 @@
     <string name="zero_voice_model_fallback">يُستخدم نموذج Tiny المضمّن لأن نموذج Base غير مثبت.</string>
     <string name="zero_delete_saved_clips">حذف عناصر حافظة لوحة المفاتيح</string>
     <string name="zero_delete_saved_clips_message">هل تريد حذف العناصر المحفوظة والمثبّتة من سجل حافظة لوحة زيرو؟</string>
+    <string name="zero_glide_enable">تفعيل الكتابة التجريبية بالسحب</string>
+    <string name="zero_glide_show_trail">إظهار مسار السحب</string>
+    <string name="zero_glide_use_saved_words">استخدام كلمات القاموس الشخصي في الكتابة بالسحب</string>
 </resources>

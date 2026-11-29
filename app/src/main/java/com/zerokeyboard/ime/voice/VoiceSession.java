@@ -67,7 +67,12 @@ public final class VoiceSession {
    File file=store.verified(model);if(job.cancel||job.stop){done(job,null,"Ready");return;}
    if(!NativeWhisper.available())throw new IllegalStateException("library missing");
    int min=AudioRecord.getMinBufferSize(RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT);if(min<=0)throw new IllegalStateException("audio format unavailable");
-   if(continuous){segments=new AudioSegments(options.silenceMillis);pipeline=new SegmentedDecoder(c->NativeWhisper.transcribe(file.getAbsolutePath(),c.pcm,c.pcm.length,job.id,options),text->partial(job,text));}
+   if(continuous){
+    segments=new AudioSegments(options.silenceMillis);
+    String path=file.getAbsolutePath();
+    pipeline=new SegmentedDecoder(()->NativeWhisper.prepare(path,job.id),
+            c->NativeWhisper.transcribe(path,c.pcm,c.pcm.length,job.id,options),text->partial(job,text));
+   }
    else {samples=new float[MAX];}
    chunk=new short[1024];
    recorder=new AudioRecord(MediaRecorder.AudioSource.VOICE_RECOGNITION,RATE,AudioFormat.CHANNEL_IN_MONO,AudioFormat.ENCODING_PCM_16BIT,Math.max(min,4096));

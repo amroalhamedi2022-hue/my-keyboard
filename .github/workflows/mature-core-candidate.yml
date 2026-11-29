@@ -148,6 +148,7 @@ jobs:
       - name: Real mature keyboard touch and microphone smoke
         if: github.event.label.name == 'zero-mature-voice-candidate' || github.event.label.name == 'zero-mature-glide-candidate' || github.event.label.name == 'zero-mature-runtime-retry'
         env:
+          ZERO_FUNCTIONAL_GESTURES: ${{ github.event.label.name == 'zero-mature-glide-candidate' }}
           ZERO_ADAPTIVE_SETTINGS_SMOKE: 'true'
         uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed
         with:

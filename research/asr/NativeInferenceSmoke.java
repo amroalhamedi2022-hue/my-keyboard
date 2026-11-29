@@ -35,7 +35,24 @@ public final class NativeInferenceSmoke {
             }
             System.out.printf(Locale.ROOT, "PASS: production JNI decoded public English audio in %.3f s%n",
                     (System.nanoTime() - start) / 1_000_000_000d);
+            NativeWhisper.release(session);
+            session = NativeWhisper.newSession();
+            long preparation = System.nanoTime();
+            NativeWhisper.prepare(args[0], session);
+            long prepared = System.nanoTime();
+            String warmed = NativeWhisper.transcribe(args[0], pcm, pcm.length, session, options);
+            if (!warmed.equals(transcript)) throw new AssertionError("Prewarming changed transcription");
+            System.out.printf(Locale.ROOT,
+                    "PASS: prepared-model transcript matches (preparation %.3f s, decode %.3f s)%n",
+                    (prepared - preparation) / 1_000_000_000d,
+                    (System.nanoTime() - prepared) / 1_000_000_000d);
             NativeWhisper.cancel(session);
+            try {
+                NativeWhisper.prepare(args[0], session);
+                throw new AssertionError("Cancelled session accepted model preparation");
+            } catch (IllegalStateException rejected) {
+                System.out.println("PASS: cancelled JNI model preparation rejected");
+            }
             try {
                 NativeWhisper.transcribe(args[0], pcm, pcm.length, session, options);
                 throw new AssertionError("Cancelled session accepted a second decode");

@@ -3,6 +3,8 @@ package com.zerokeyboard.ime.glide;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.Cursor;
+import android.provider.UserDictionary;
 import android.graphics.Canvas;
 import android.graphics.ColorFilter;
 import android.graphics.Paint;
@@ -27,6 +29,7 @@ public final class MatureGlide implements AutoCloseable {
   void commit(InputConnection target,String word);
  }
  private final Host host;
+ private final Context storage;
  private final DictionaryResourceStore dictionaries;
  private final GestureGate gate=new GestureGate();
  private final GeometricRanker ranker=new GeometricRanker();
@@ -36,7 +39,7 @@ public final class MatureGlide implements AutoCloseable {
  private Keyboard keyboard;
  private float unit;
  private volatile long generation;
- private boolean consuming,closed;
+ private boolean consuming,closed,showCurrentTrail;
  private MainKeyboardView trailView;
  private Trail trail;
  private static final class Trail extends Drawable {
@@ -71,11 +74,36 @@ public final class MatureGlide implements AutoCloseable {
   }
   trail.update(trace,unit,view.getPaddingLeft(),view.getPaddingTop());
  }
- public MatureGlide(Context context,Host host){this.host=host;dictionaries=new DictionaryResourceStore(context);}
+ public MatureGlide(Context context,Host host){
+  this.host=host;
+  storage=context.getApplicationContext();
+  dictionaries=new DictionaryResourceStore(storage);
+ }
  public void invalidate(){generation++;worker.getQueue().clear();}
  private void reset(){clearTrail();gate.reset();trace.clear();keyboard=null;}
  public void cancel(){invalidate();reset();consuming=false;}
  public void close(){closed=true;cancel();worker.shutdownNow();}
+ private boolean sameAlphabetGeometry(Keyboard current){
+  if(current==keyboard)return true;
+  if(current==null||keyboard==null||!current.mId.isAlphabetKeyboard()
+          ||!current.mId.mSubtype.equals(keyboard.mId.mSubtype)
+          ||current.mId.mMode!=keyboard.mId.mMode
+          ||current.mId.mIsSplitLayout!=keyboard.mId.mIsSplitLayout
+          ||current.mId.mOneHandedModeEnabled!=keyboard.mId.mOneHandedModeEnabled
+          ||current.mOccupiedWidth!=keyboard.mOccupiedWidth
+          ||current.mOccupiedHeight!=keyboard.mOccupiedHeight)return false;
+  for(Key key:keyboard.getSortedKeys()){
+   if(!Character.isLetter(key.getCode()))continue;
+   boolean matching=false;
+   for(Key candidate:current.getSortedKeys()){
+    if(Character.toLowerCase(key.getCode())==Character.toLowerCase(candidate.getCode())
+            &&key.getHitBox().equals(candidate.getHitBox())){matching=true;break;}
+   }
+   if(!matching)return false;
+  }
+  keyboard=current;
+  return true;
+ }
  private int keyAt(MainKeyboardView view,float x,float y){
   int localX=(int)(x-view.getPaddingLeft()),localY=(int)(y-view.getPaddingTop());
   for(Key key:keyboard.getSortedKeys())if(key.getHitBox().contains(localX,localY))return key.getCode();
@@ -97,13 +125,14 @@ public final class MatureGlide implements AutoCloseable {
    Keyboard current=view.getKeyboard();if(current==null||!current.mId.isAlphabetKeyboard())return false;
    String language=current.mId.getLocale().getLanguage();if(!language.equals("ar")&&!language.equals("en"))return false;
    if(!host.settings().getBoolean(language.equals("ar")?"glide_ar":"glide_en",true))return false;
+   showCurrentTrail=host.settings().getBoolean("mature_glide_trail",true);
    keyboard=current;unit=Math.max(1,current.mOccupiedWidth/10f);
    gate.begin(keyAt(view,event.getX(),event.getY()),event.getX(),event.getY(),event.getEventTime());
    if(gate.tracking())sample(view,event.getX(),event.getY());else reset();
    return false;
   }
   if(!gate.tracking()&&!consuming)return false;
-  if(popup||action==MotionEvent.ACTION_CANCEL||event.getPointerCount()!=1||view.getKeyboard()!=keyboard||!host.allowed()){
+  if(popup||action==MotionEvent.ACTION_CANCEL||event.getPointerCount()!=1||!sameAlphabetGeometry(view.getKeyboard())||!host.allowed()){
    boolean claimed=consuming;reset();invalidate();
    if(action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_UP)consuming=false;
    return claimed;
@@ -121,7 +150,7 @@ public final class MatureGlide implements AutoCloseable {
     consuming=true;view.cancelAllOngoingEvents();
    }
    sample(view,event.getX(),event.getY());
-   if(consuming)showTrail(view);
+   if(consuming&&showCurrentTrail)showTrail(view);
    return consuming;
   }
   if(action==MotionEvent.ACTION_UP){
@@ -133,6 +162,29 @@ public final class MatureGlide implements AutoCloseable {
   }
   return consuming;
  }
+ // The personal dictionary contains explicitly saved/imported entries. Keep
+ // provider access on the worker and ignore unsupported phrases and shortcuts.
+ private Collection<String> savedWords(boolean arabic,long token){
+  Set<String> words=new LinkedHashSet<>();
+  String language=arabic?"ar":"en";
+  try(Cursor cursor=storage.getContentResolver().query(UserDictionary.Words.CONTENT_URI,
+          new String[]{UserDictionary.Words.WORD,UserDictionary.Words.LOCALE},
+          null,null,UserDictionary.Words.FREQUENCY+" DESC")){
+   for(int scanned=0;cursor!=null&&scanned<4096&&words.size()<PersonalLexicon.MAX_WORDS
+           &&token==generation&&cursor.moveToNext();scanned++){
+    String locale=cursor.getString(1);
+    if(locale!=null&&!locale.isEmpty()
+            &&!language.equals(Locale.forLanguageTag(locale.replace('_','-')).getLanguage()))continue;
+    String word=cursor.getString(0);
+    if(word==null||word.length()>32)continue;
+    try{
+     List<String> parsed=PersonalLexicon.parse(word,arabic);
+     if(parsed.size()==1&&word.codePoints().allMatch(Character::isLetter))words.add(parsed.get(0));
+    }catch(IllegalArgumentException ignored){}
+   }
+  }catch(RuntimeException ignored){}
+  return words;
+ }
  private void submit(){
   if(keyboard==null||closed)return;
   InputConnection target=host.target();if(target==null)return;
@@ -143,11 +195,13 @@ public final class MatureGlide implements AutoCloseable {
   }
   List<GeometricRanker.Point> points=new ArrayList<>(trace);
   SharedPreferences prefs=host.settings();String personalText=prefs.getBoolean("personal_enabled",false)?prefs.getString(arabic?"personal_ar":"personal_en",""):"";
+  boolean useSavedWords=prefs.getBoolean("mature_glide_personal_dictionary",false);
   boolean imported=prefs.getBoolean("imported_dictionary",true),space=prefs.getBoolean("glide_space",true);
   worker.execute(()->{
    if(token!=generation)return;
    try{
     List<String> personal;try{personal=PersonalLexicon.parse(personalText,arabic);}catch(IllegalArgumentException e){personal=Collections.emptyList();}
+    if(useSavedWords)personal=PersonalLexicon.merge(personal,savedWords(arabic,token));
     List<String> words=FrequencyLexicon.merge(SeedLexicon.words(arabic),personal,dictionaries.words(arabic,imported));
     List<GeometricRanker.Candidate> candidates=ranker.rank(points,centers,words,3,()->token!=generation);
     if(candidates.isEmpty()||candidates.get(0).score>2.0)return;
