@@ -13,6 +13,12 @@ public class Tools7Smoke {
   check(EmojiCatalog.search("",16).isEmpty());check(EmojiCatalog.search("heart",2).size()==2);check(EmojiCatalog.skinTone("👍",3).equals("👍🏽"));check(EmojiCatalog.skinTone("✌️",1).equals("✌🏻"));check(EmojiCatalog.skinTone("❤️",3).equals("❤️"));check(EmojiCatalog.skinTone("👍🏽",5).equals("👍🏽"));
   check(!ClipboardHistory.acceptable("password: example",false));check(!ClipboardHistory.acceptable("رمز التحقق: ١٢٣٤",false));check(!ClipboardHistory.acceptable("-----BEGIN PRIVATE KEY-----",false));check(!ClipboardHistory.acceptable("test\u0000",false));check(ClipboardHistory.acceptable("مرحبا hello",false));
   ClipboardHistory h=new ClipboardHistory();check(h.nextExpiry(0,1000)==-1);check(h.save("hello",0==1,100,1000));check(h.nextExpiry(600,1000)==500);h.pin(h.list(600,1000).get(0).id,true,600,1000);check(h.nextExpiry(1200,1000)==-1);check(h.save("world",false,1200,1000));check(h.nextExpiry(2000,1000)==200);check(h.nextExpiry(2200,1000)==-1);check(h.list(2200,1000).size()==1);
+  check(!ClipboardHistory.canCaptureAt(10_000, 10_000, 11_000, 121));
+  check(!ClipboardHistory.canCaptureAt(9_000, 10_000, 11_000, 10));
+  check(ClipboardHistory.canCaptureAt(11_000, 10_000, 12_000, 10));
+  check(ClipboardHistory.canCaptureAt(10_000, 0, 70_000, 1));
+  check(!ClipboardHistory.canCaptureAt(10_000, 0, 70_001, 1));
+  check(ClipboardHistory.canCaptureAt(10_000, 0, 1_000_000_000, 121));
   System.out.println("PASS: "+checks+" theme/emoji/privacy checks");
  }
 }
